@@ -1,0 +1,39 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as C from '../src/core.js';
+test('JST 4:00 day boundary',()=>{
+ assert.equal(C.dayKey(Date.parse('2026-12-24T03:59:59+09:00')),'2026-12-23');
+ assert.equal(C.dayKey(Date.parse('2026-12-24T04:00:00+09:00')),'2026-12-24');
+});
+test('splits session and preserves all elapsed milliseconds',()=>{
+ const r=C.splitSession(Date.parse('2026-12-24T03:59:00+09:00'),Date.parse('2026-12-24T04:02:00+09:00'));
+ assert.deepEqual(r.map(x=>[x.date,x.ms]),[['2026-12-23',60000],['2026-12-24',120000]]);
+ assert.deepEqual(C.splitSession(2,1),[]);
+});
+test('weekly totals by domain and date',()=>{
+ const d=C.totals([{date:'2026-12-23',domain:'piano',ms:1000,correct:2,count:3},{date:'2026-12-23',domain:'piano',ms:2000,correct:1,count:1},{date:'2026-12-22',domain:'piano',ms:999}],['2026-12-23']);
+ assert.equal(d.days['2026-12-23'],3000);assert.deepEqual(d.domains.piano,{ms:3000,correct:3,count:4});
+});
+test('piano chords and arpeggio',()=>{assert.deepEqual(C.chordMidi(0,'major',true),[60,64,67,72]);assert.deepEqual(C.chordMidi(9,'minor'),[69,72,76]);});
+test('staff treble and bass differ in second space',()=>{assert.equal(C.sightMidi('treble',3),69);assert.equal(C.sightMidi('bass',3),48);assert.equal(C.sightMidi('treble',-2),60);});
+test('TAP rejects invalid sequence and calculates 120 BPM',()=>{assert.equal(C.bpmFromTaps([0,500,1000,1500]),120);assert.equal(C.bpmFromTaps([0,100]),null);});
+test('CAGED note locations transpose and keep six strings',()=>{assert.equal(C.guitarScale(9,'E').length,6);assert.equal(C.guitarScale(9,'E')[0][5].degree,'R');assert.equal(C.guitarScale(0,'E')[0][8].degree,'R');});
+test('movable guitar E chord voicing',()=>{assert.deepEqual(C.guitarVoicing(4,'minor'),[0,2,2,0,0,0]);});
+test('8 beat includes simultaneous kick and hi-hat',()=>{const e=C.expectedHits(80,1,'all');assert.equal(e.length,12);assert.equal(e.filter(x=>x.time===0).length,2);});
+test('drum matching applies offset, does not double count, tracks extras and misses',()=>{
+ const e=C.expectedHits(80,1,'all'),r=C.scoreHits(e,e.map(x=>({...x,time:x.time+30})),30,110);
+ assert.equal(r.good,12);assert.equal(r.extras,0);
+ const m=C.scoreHits([{pad:'hh',time:0},{pad:'hh',time:375}],[{pad:'hh',time:25},{pad:'sn',time:1}],0,110);
+ assert.equal(m.good,1);assert.equal(m.extras,1);assert.equal(m.rows[1].status,'miss');
+ const b=C.scoreHits([{pad:'hh',time:0},{pad:'hh',time:100}],[{pad:'hh',time:50}],0,110);
+ assert.equal(b.matched,1);assert.equal(b.rows.filter(x=>x.status==='miss').length,1);
+});
+
+test('record append is idempotent and adds unique IDs only',()=>{const prev=[{id:'a'}];assert.deepEqual(C.mergeRecords(prev,[{id:'a'},{id:'b'},{id:'b'}]),[{id:'a'},{id:'b'}]);assert.equal(prev.length,1);});
+test('pending record validates time and domain',()=>{assert.equal(C.validPending({id:'x',start:1,checkpoint:2,domain:'metro/guitar/クロマチック'}),true);assert.equal(C.validPending({id:'x',start:3,checkpoint:2,domain:'piano'}),false);assert.equal(C.validPending({id:'x',start:1,checkpoint:2,domain:'__proto__'}),false);});
+test('record schema rejects invalid domains and counts',()=>{const valid={id:'a',date:'2026-12-24',domain:'piano',ms:0,correct:1,count:1};assert.equal(C.validRecord(valid),true);assert.equal(C.validRecord({...valid,domain:'__proto__'}),false);assert.equal(C.validRecord({...valid,count:0}),false);});
+test('hits before start, at or after end are excluded',()=>{assert.equal(C.hitInWindow(-1,100),false);assert.equal(C.hitInWindow(0,100),true);assert.equal(C.hitInWindow(99.99,100),true);assert.equal(C.hitInWindow(100,100),false);});
+
+test('rejects partial quiz result and HTML-like correct counts',()=>{const base={id:'a',date:'2026-12-24',domain:'sight',ms:0};assert.equal(C.validRecord(base),true);for(const correct of ['<img src=x onerror=alert(1)>',1,null])assert.equal(C.validRecord({...base,correct}),false);assert.equal(C.validRecord({...base,count:1}),false);assert.equal(C.validRecord({...base,correct:1,count:1}),true);});
+
+test('timing compensation extends raw input window and audio finish',()=>{const expected=C.expectedHits(180,1,'all');const last=expected.at(-1).time;const duration=8*30000/180;assert.equal(C.hitInWindow(last+300,duration,300),true);assert.equal(C.hitInWindow(299,duration,300),false);assert.equal(C.hitInWindow(-300,duration,-300),true);assert.deepEqual(C.rhythmWindow(300),{leadMs:170,finishPaddingMs:420});assert.deepEqual(C.rhythmWindow(-300),{leadMs:400,finishPaddingMs:120});const r=C.scoreHits(expected,expected.map(x=>({...x,time:x.time+300})),300,83);assert.equal(r.good,expected.length);});
