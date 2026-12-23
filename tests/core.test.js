@@ -28,3 +28,8 @@ test('drum matching applies offset, does not double count, tracks extras and mis
  const b=C.scoreHits([{pad:'hh',time:0},{pad:'hh',time:100}],[{pad:'hh',time:50}],0,110);
  assert.equal(b.matched,1);assert.equal(b.rows.filter(x=>x.status==='miss').length,1);
 });
+
+test('record append is idempotent and adds unique IDs only',()=>{const prev=[{id:'a'}];assert.deepEqual(C.mergeRecords(prev,[{id:'a'},{id:'b'},{id:'b'}]),[{id:'a'},{id:'b'}]);assert.equal(prev.length,1);});
+test('pending record validates time and domain',()=>{assert.equal(C.validPending({id:'x',start:1,checkpoint:2,domain:'metro/guitar/クロマチック'}),true);assert.equal(C.validPending({id:'x',start:3,checkpoint:2,domain:'piano'}),false);assert.equal(C.validPending({id:'x',start:1,checkpoint:2,domain:'__proto__'}),false);});
+test('record schema rejects invalid domains and counts',()=>{const valid={id:'a',date:'2026-12-24',domain:'piano',ms:0,correct:1,count:1};assert.equal(C.validRecord(valid),true);assert.equal(C.validRecord({...valid,domain:'__proto__'}),false);assert.equal(C.validRecord({...valid,count:0}),false);});
+test('hits before start, at or after end are excluded',()=>{assert.equal(C.hitInWindow(-1,100),false);assert.equal(C.hitInWindow(0,100),true);assert.equal(C.hitInWindow(99.99,100),true);assert.equal(C.hitInWindow(100,100),false);});

@@ -36,10 +36,30 @@ export class StudioAudio{
   };tick();this.timer=setInterval(tick,25);
  }
  async playNotes(notes,arp=false){this.stop();const id=this.generation,c=await this.unlock();if(id!==this.generation)return;notes.forEach((n,i)=>this.tone(n,c.currentTime+.035+(arp?i*.32:0),arp?.29:.6,.24/Math.sqrt(arp?1:notes.length),'triangle'));}
- async playPattern({bpm=80,bars=2,type='all',variant='8beat',onFinish,onStart}){
+ async loopPattern({bpm=80,getType,getVariant,onBeat,onAbort}){
+  this.stop();const id=this.generation,c=await this.unlock();if(id!==this.generation)return;
+  let next=c.currentTime+.10,index=0;const step=30/bpm;
+  const tick=()=>{
+   if(id!==this.generation)return;
+   if(c.state!=='running'){this.stop();onAbort?.();return;}
+   if(next<c.currentTime-.05)next=c.currentTime+.03;
+   while(next<c.currentTime+.10){const at=next,phase=index%8;
+    // Changes are read for each scheduled step; the clock never restarts.
+    for(const e of rhythmPattern(getType(),getVariant()))if(e.step===phase)this.drum(e.pad,at);
+    next+=step;index++;
+   }
+  };tick();if(id===this.generation)this.timer=setInterval(tick,25);
+ }
+ async playPattern({bpm=80,bars=2,type='all',variant='8beat',onFinish,onStart,onAbort}){
   this.stop();const id=this.generation,c=await this.unlock();if(id!==this.generation)return;
   const step=30/bpm,start=c.currentTime+.17;onStart?.(start);
   for(let b=0;b<bars;b++)for(const e of rhythmPattern(type,variant))this.drum(e.pad,start+(b*8+e.step)*step);
-  const end=start+bars*8*step;const h=setTimeout(()=>{if(id===this.generation)onFinish?.();},Math.max(0,(end-c.currentTime)*1000)+160);this.uiTimers.push(h);
+  const end=start+bars*8*step;
+  this.timer=setInterval(()=>{
+   if(id!==this.generation)return;
+   if(c.state!=='running'){this.stop();onAbort?.();return;}
+   // Use the same monotonic audio clock as the scheduled hits.
+   if(c.currentTime>=end+.12){clearInterval(this.timer);this.timer=null;onFinish?.();}
+  },25);
  }
 }

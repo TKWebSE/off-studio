@@ -19,8 +19,8 @@ export function splitSession(start,end) {
 }
 export function weekKeys(now=Date.now()) { return Array.from({length:7},(_,i)=>dayKey(now-(6-i)*DAY)); }
 export function totals(records,keys=weekKeys()) {
-  const days=Object.fromEntries(keys.map(k=>[k,0])), domains={};
-  for(const r of records) if(r.date in days){
+  const days=Object.fromEntries(keys.map(k=>[k,0])), domains=Object.create(null);
+  for(const r of records) if(Object.hasOwn(days,r.date)){
     days[r.date]+=r.ms || 0;
     const d=domains[r.domain] ||= {ms:0,correct:0,count:0};
     d.ms+=r.ms||0; d.correct+=r.correct||0; d.count+=r.count||0;
@@ -91,3 +91,11 @@ export function guitarVoicing(root,type){
  const f=mod(root-4), base={major:[0,2,2,1,0,0],minor:[0,2,2,0,0,0],dominant7:[0,2,0,1,0,0],minor7:[0,2,0,0,0,0],major7:[0,2,1,1,0,0]}[type];
  return base.map(n=>n+f);
 }
+
+// Call under one exclusive record-store transaction. Existing row IDs are never overwritten.
+export function mergeRecords(previous,rows){const ids=new Set(previous.map(r=>r.id));const next=[...previous];for(const r of rows){if(!ids.has(r.id)){ids.add(r.id);next.push(r);}}return next;}
+export function validPending(old){return !!(old&&typeof old.id==='string'&&validDomain(old.domain)&&Number.isFinite(old.start)&&Number.isFinite(old.checkpoint)&&old.checkpoint>=old.start);}
+
+export function validDomain(v){return ['piano','guitar','sight','ear','drums'].includes(v)||typeof v==='string'&&/^metro\/(guitar|piano|drums)\/(クロマチック|スケール|コードチェンジ|曲練|コード|アルペジオ|8ビート|ハーフタイム)$/.test(v);}
+export function validRecord(r){return !!(r&&typeof r.id==='string'&&typeof r.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(r.date)&&validDomain(r.domain)&&Number.isFinite(r.ms)&&r.ms>=0&&(r.count===undefined||(Number.isInteger(r.count)&&r.count>=0&&Number.isInteger(r.correct)&&r.correct>=0&&r.correct<=r.count)));}
+export function hitInWindow(time,duration){return Number.isFinite(time)&&Number.isFinite(duration)&&time>=0&&time<duration;}

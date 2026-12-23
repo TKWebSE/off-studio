@@ -8,9 +8,9 @@ function say(s){toast.textContent=s;toast.style.display='block';clearTimeout(say
 function read(key,fallback){try{const x=localStorage.getItem(key);return x===null?fallback:JSON.parse(x);}catch{storageFailed=true;return fallback;}}
 function write(key,value){try{if(storageFailed)throw new Error();localStorage.setItem(key,JSON.stringify(value));return true;}catch{say('端末への保存ができません。既存データを保持しています。設定をご確認ください。');return false;}}
 const DEFAULT={jp:true,mascot:true,motion:true,volume:.4,offset:0};
-const config={...DEFAULT,...read(K.settings,{})};
-config.volume=Number.isFinite(config.volume)?Math.max(0,Math.min(1,config.volume)):.4;
-config.offset=Number.isFinite(config.offset)?Math.max(-300,Math.min(300,config.offset)):0;audio.setVolume(config.volume);
+const rawConfig=read(K.settings,{});const config={...DEFAULT};for(const k of ['jp','mascot','motion'])if(typeof rawConfig?.[k]==='boolean')config[k]=rawConfig[k];
+config.volume=Number.isFinite(rawConfig?.volume)?Math.max(0,Math.min(1,rawConfig.volume)):.4;
+config.offset=Number.isFinite(rawConfig?.offset)?Math.max(-300,Math.min(300,rawConfig.offset)):0;audio.setVolume(config.volume);
 const names={home:'ホーム',metro:'メトロノーム',piano:'ピアノ',guitar:'ギター',sight:'譜面',ear:'ソルフェージュ',drums:'ドラム',review:'ふり返り',dictionary:'辞典',settings:'設定'};
 const menus={metro:'metronome',piano:'piano',guitar:'guitar',sight:'sight-reading',ear:'ear-training',drums:'drums'};
 const MENU_LABELS={piano:['コード','アルペジオ','曲練'],guitar:['クロマチック','スケール','コードチェンジ','曲練'],drums:['8ビート','ハーフタイム','曲練']};
@@ -18,24 +18,97 @@ const ESC=s=>String(s??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&
 const showTime=ms=>{const s=Math.max(0,Math.floor(ms/1000));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');};
 const showMinutes=ms=>ms===0?'—':ms<60000?Math.floor(ms/1000)+'秒':Math.round(ms/60000)+'分';
 const keyName=n=>C.note(n,config.jp);
-function records(){const r=read(K.records,[]);return Array.isArray(r)?r.filter(v=>v&&typeof v.id==='string'&&typeof v.date==='string'&&typeof v.ms==='number'&&Number.isFinite(v.ms)&&v.ms>=0):[];}
-function addRecords(rows){const prev=records(),ids=new Set(prev.map(x=>x.id));const next=[...prev,...rows.filter(x=>!ids.has(x.id))];return write(K.records,next);}
+function records(){const r=read(K.records,[]);if(!Array.isArray(r)||r.some(v=>!C.validRecord(v))){storageFailed=true;say('記録データの形式を確認できません。元データは保持し、書込みを停止しました。');}return Array.isArray(r)?r.filter(C.validRecord):[];}
+// Recording ownership is a browser-wide exclusive Web Lock, held for the
+// lifetime of an active session; it is not based on an expiring timer or tab ID.
+const LOCK_RECORDING=prefix+'recording',LOCK_RECORDS=prefix+'records-write';
+const locks=()=>navigator.locks;
+async function addRecords(rows){
+ if(!locks()){say('記録保存にはWeb Locks対応ブラウザ（HTTPSまたはlocalhost）が必要です。');return false;}
+ try{return await locks().request(LOCK_RECORDS,()=>write(K.records,C.mergeRecords(records(),rows)));}
+ catch(e){say('記録を保存できませんでした。再試行してください。');return false;}
+}
+let pendingOutcome=[],flushing=null;
+function pendingOutcomes(){const el=document.querySelector('#pendingOutcomes');if(el){el.hidden=pendingOutcome.length===0;el.querySelector('span').textContent='未保存の回答・判定：'+pendingOutcome.length+'件';}}
+async function flushOutcome(){if(flushing)return flushing;if(!pendingOutcome.length)return true;const rows=[...pendingOutcome];flushing=(async()=>{if(!await addRecords(rows))return false;const saved=new Set(rows.map(r=>r.id));pendingOutcome=pendingOutcome.filter(r=>!saved.has(r.id));return true;})();try{return await flushing;}finally{flushing=null;pendingOutcomes();if(pendingOutcome.length&&rows.every(r=>!pendingOutcome.includes(r)))void flushOutcome();}}
+function queueOutcome(row){pendingOutcome.push(row);pendingOutcomes();void flushOutcome();}
+window.addEventListener('beforeunload',e=>{if(pendingOutcome.length){e.preventDefault();e.returnValue='';}});
 const uuid=()=>globalThis.crypto?.randomUUID?.()||Date.now()+'-'+Math.random().toString(36).slice(2);
-let active=null;let owner;try{owner=sessionStorage.getItem(prefix+'tab')||uuid();sessionStorage.setItem(prefix+'tab',owner);}catch{owner=uuid();}
+let active=null,releaseRecording=null,starting=false,stopping=null;
 let elapsed=0;
 function activeLabel(){return screen==='metro'?'metro/'+metroInstrument+'/'+metroMenu:screen;}
-function updateTimer(){const el=document.querySelector('#timerText');if(el)el.textContent=showTime(elapsed+(active?Date.now()-active.start:0));const b=document.querySelector('#toggleTimer');if(b)b.textContent=active?'記録を終了':'記録開始';}
-function finalize(session,end){if(!session||!Number.isFinite(session.start)||!Number.isFinite(end))return false;const rows=C.splitSession(session.start,end).map((r,i)=>({...r,id:session.id+'-'+i,domain:session.domain,bpm:session.bpm||null}));return rows.length===0||addRecords(rows);}
-function recover(){const old=read(K.active,null);if(old&&(old.owner===owner||Date.now()-old.checkpoint>12000)&&typeof old.id==='string'&&Number.isFinite(old.checkpoint)&&Number.isFinite(old.start)&&old.checkpoint>=old.start&&typeof old.domain==='string'){if(finalize(old,old.checkpoint)){write(K.active,null);say('前回の記録を最後の保存時点まで復元しました。');}}}
-recover();
-function startTimer(){if(active)return;recover();const old=read(K.active,null);if(old){say('別のタブで練習記録中です。そこで記録を終了してください。');return;}const now=Date.now();const s={id:uuid(),owner,start:now,checkpoint:now,domain:activeLabel(),bpm:screen==='metro'?metroPref().bpm:null};if(write(K.active,s)){active=s;updateTimer();}}
-function stopTimer(){if(!active)return true;const end=Math.max(active.start,Date.now());if(!finalize(active,end))return false;elapsed+=end-active.start;active=null;write(K.active,null);updateTimer();return true;}
-function checkpoint(){if(active){const current=read(K.active,null);if(current?.id!==active.id){active=null;updateTimer();say('別の画面で記録が終了しました。');return;}active.checkpoint=Math.max(active.start,Date.now());write(K.active,active);}}
+function updateTimer(){const el=document.querySelector('#timerText');if(el)el.textContent=showTime(elapsed+(active?Math.max(0,Date.now()-active.start):0));const b=document.querySelector('#toggleTimer');if(b){b.textContent=active?'記録を終了':'記録開始';b.disabled=starting||!!stopping;}}
+async function finalize(session,end){
+ if(!session||!Number.isFinite(session.start)||!Number.isFinite(end))return false;
+ const rows=C.splitSession(session.start,end).map((r,i)=>({...r,id:session.id+'-'+i,domain:session.domain,bpm:session.bpm||null,bpmHistory:session.bpmHistory||[]}));
+ return rows.length===0||await addRecords(rows);
+}
+function pendingInfo(){
+ const box=document.querySelector('#pendingRecord');
+ if(!box)return;
+ const old=read(K.active,null);box.hidden=!old||!!active;
+ if(old&&!active){box.querySelector('span').textContent='未終了の記録：'+domainName(old.domain||'')+'（別タブで記録中、または復元待ち）';}
+}
+async function recover(){
+ if(!locks()){say('Web Locks対応ブラウザで開いてください。');return;}
+ if(active){say('記録中です。先に終了してください。');return;}
+ try{await locks().request(LOCK_RECORDING,{ifAvailable:true},async lock=>{
+   if(!lock){say('別のタブで記録中です。そのタブで終了してください。');return;}
+   const old=read(K.active,null);if(!old){say('復元する記録はありません。');return;}
+   if(!C.validPending(old)){say('未終了の記録を確認できません。データは削除していません。');return;}
+   if(await finalize(old,old.checkpoint)&&write(K.active,null))say('最後に保存された時点までの記録を復元しました。');
+ });}catch{say('記録の復元に失敗しました。データは保持されています。');}
+ pendingInfo();if(screen==='home'||screen==='review')render();
+}
+async function startTimer(){
+ if(active||starting||stopping)return;
+ if(!locks()){say('記録にはWeb Locks対応ブラウザ（HTTPSまたはlocalhost）が必要です。');return;}
+ starting=true;updateTimer();const domain=activeLabel(),nowScreen=screen;
+ try{
+  await new Promise((ready,reject)=>{
+   locks().request(LOCK_RECORDING,{ifAvailable:true},async lock=>{
+    if(!lock){say('別のタブで記録中です。そのタブで終了してください。');ready();return;}
+    if(screen!==nowScreen||activeLabel()!==domain){ready();return;}
+    if(read(K.active,null)){say('未終了の記録があります。復元ボタンで確認してください。');pendingInfo();ready();return;}
+    const now=Date.now(),bpm=screen==='metro'?metroPref().bpm:null;
+    const session={id:uuid(),start:now,checkpoint:now,domain,bpm,bpmHistory:bpm?[{at:now,bpm}]:[]};
+    if(!write(K.active,session)){ready();return;}
+    active=session;
+    await new Promise(release=>{releaseRecording=release;ready();});
+   }).catch(reject);
+  });
+ }catch{say('記録を開始できませんでした。');}
+ finally{starting=false;updateTimer();pendingInfo();}
+}
+async function stopTimer(){
+ if(stopping)return stopping;
+ if(!active)return true;
+ const session=active,end=Math.max(session.start,Date.now());
+ stopping=(async()=>{
+  session.checkpoint=end;
+  if(!write(K.active,session)||!await finalize(session,end))return false;
+  elapsed+=end-session.start;active=null;
+  const cleared=write(K.active,null);releaseRecording?.();releaseRecording=null;
+  if(!cleared)say('記録は保存済みですが終了状態が残っています。復元で整理してください。');
+  return true;
+ })();updateTimer();
+ try{return await stopping;}finally{stopping=null;updateTimer();pendingInfo();}
+}
+function checkpoint(){
+ if(!active||stopping)return;
+ const current=read(K.active,null);
+ if(current?.id!==active.id){
+  // A legacy/external write interrupted ownership; preserve in-memory session
+  // and retry explicit stop rather than silently discarding elapsed time.
+  say('記録の保存状態が変化しました。記録を終了して保存してください。');return;
+ }
+ active.checkpoint=Math.max(active.checkpoint,active.start,Date.now());write(K.active,active);
+}
 setInterval(updateTimer,250);setInterval(checkpoint,3000);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)checkpoint();});
 window.addEventListener('pagehide',()=>{checkpoint();});
 let screen='home',last=read(K.last,'metro'),metroInstrument='guitar',metroMenu='クロマチック';
-const metroData=read(K.metro,{})||{};const lastMetro=metroData.lastInstrument;if(MENU_LABELS[lastMetro]){metroInstrument=lastMetro;metroMenu=MENU_LABELS[lastMetro].includes(metroData[lastMetro]?.lastMenu)?metroData[lastMetro].lastMenu:MENU_LABELS[lastMetro][0];}let metroRunning=false,taps=[],q=null,questionTimer=null,drumSession=null,drumResult=null,drumPlayGen=0;
+const rawMetro=read(K.metro,{});const metroData={};for(const instrument of Object.keys(MENU_LABELS)){const v=rawMetro?.[instrument];if(!v||typeof v!=='object'||Array.isArray(v))continue;const menus={};for(const m of MENU_LABELS[instrument])if(Number.isInteger(v.menus?.[m])&&v.menus[m]>=30&&v.menus[m]<=300)menus[m]=v.menus[m];const sound=['click','8beat','half'].includes(v.sound)?v.sound:'click';metroData[instrument]={bpm:Number.isInteger(v.bpm)&&v.bpm>=30&&v.bpm<=300?v.bpm:80,beats:sound==='click'&&[2,3,4,6].includes(v.beats)?v.beats:4,sound,menus,lastMenu:MENU_LABELS[instrument].includes(v.lastMenu)?v.lastMenu:MENU_LABELS[instrument][0]};}const lastMetro=rawMetro?.lastInstrument;if(MENU_LABELS[lastMetro]){metroInstrument=lastMetro;metroMenu=MENU_LABELS[lastMetro].includes(metroData[lastMetro]?.lastMenu)?metroData[lastMetro].lastMenu:MENU_LABELS[lastMetro][0];}let metroRunning=false,metroGen=0,demoRunning=false,taps=[],q=null,questionTimer=null,drumSession=null,drumResult=null,drumPlayGen=0;
 const PRAC=['metro','piano','guitar','sight','ear','drums'];
 let pianoRoot=0,pianoChord='major',pianoArp=false,guitarRoot=9,guitarShape='E',guitarDegrees=true,dictRoot=0,dictType='major',drumBpm=80,drumType='all',drumVariant='8beat',drumBars=2;
 let quizClef='treble',quizRange='staff',quizLimit=0;
@@ -43,18 +116,20 @@ const metroDefaults={bpm:80,beats:4,sound:'click',menus:{}};
 function metroPref(){if(!metroData[metroInstrument])metroData[metroInstrument]={...metroDefaults,menus:{}};return metroData[metroInstrument];}
 function saveMetro(){write(K.metro,metroData);}
 function audioError(e){say(e?.message||'音声を再生できませんでした。');}
-function stopAudio(){audio.stop();drumPlayGen++;metroRunning=false;drumSession=null;}
+function stopAudio(){audio.stop();drumPlayGen++;metroGen++;metroRunning=false;demoRunning=false;drumSession=null;}
 function resetQuiz(){clearTimeout(questionTimer);q=null;}
-function navigate(target,focus=true,internal=false){
+let routing=false;
+async function navigate(target,focus=true,internal=false){
   if(!names[target])target='home';
-  if(!stopTimer())return;
+  if(routing)return;
+  if(active){routing=true;const okay=await stopTimer();routing=false;if(!okay)return;}
   stopAudio();resetQuiz();elapsed=0;drumResult=null;screen=target;
   if(PRAC.includes(target)){last=target;write(K.last,target);}
   if(!internal&&location.hash!=='#'+target)history.replaceState(null,'','#'+target);
   render();if(focus){root.focus({preventScroll:true});window.scrollTo(0,0);}
 }
 window.addEventListener('hashchange',()=>navigate(location.hash.slice(1),true,true));
-window.addEventListener('storage',e=>{if(e.key===K.active&&active&&read(K.active,null)?.id!==active.id){active=null;updateTimer();}});
+window.addEventListener('storage',e=>{if(e.key===K.active)pendingInfo();});
 function mascot(path,cls='mascot'){return config.mascot?'<img class="'+cls+'" src="assets/hoshiguga/'+path+'.png" alt="">':'';}
 function heading(title,desc,domain=screen,practice=PRAC.includes(screen)){
  return '<section class="hero panel"><div><div class="eyebrow">OFF STUDIO / '+ESC(domain.toUpperCase())+'</div><h1>'+title+'</h1><p class="muted">'+desc+'</p>'+(practice?'<div class="row"><span class="timer" id="timerText">0:00</span><button id="toggleTimer">'+(active?'記録を終了':'記録開始')+'</button></div>':'')+'</div>'+mascot('menus/'+(menus[domain]||'metronome'))+'</section>';
@@ -72,7 +147,7 @@ function weekData(){return C.totals(records());}
 function render(){
  document.querySelectorAll('[data-nav]').forEach(b=>{const target=PRAC.includes(screen)&&screen!=='metro'?'home':screen;b.classList.toggle('on',b.dataset.nav===target);b.setAttribute('aria-current',b.dataset.nav===target?'page':'false');});
  if(screen==='home')home();else if(screen==='metro')metro();else if(screen==='piano')piano();else if(screen==='guitar')guitar();else if(screen==='sight'||screen==='ear')quiz();else if(screen==='drums')drums();else if(screen==='review')review();else if(screen==='dictionary')dictionary();else settings();
- click('toggleTimer',()=>active?stopTimer():startTimer());updateTimer();
+ root.insertAdjacentHTML('afterbegin','<aside class="panel warning" id="pendingRecord" hidden><div class="row spread"><span></span><button id="recoverRecord">最後の保存まで復元</button></div></aside>');root.insertAdjacentHTML('afterbegin','<aside class="panel warning" id="pendingOutcomes" hidden><div class="row spread"><span></span><button id="retryOutcomes">再保存</button></div></aside>');click('retryOutcomes',()=>flushOutcome());pendingOutcomes();click('recoverRecord',()=>recover());click('toggleTimer',()=>active?stopTimer():startTimer());updateTimer();pendingInfo();
 }
 function home(){
  const data=weekData(),total=Object.values(data.days).reduce((s,n)=>s+n,0);
@@ -83,14 +158,27 @@ function home(){
 function metro(){
  const p=metroPref(),prev=p.menus?.[metroMenu];
  root.innerHTML=heading('メトロノーム','楽器ごとのBPM・音色・練習メニューを記憶します。')+'<section class="panel"><div class="row">'+select('instrument','楽器',[['guitar','ギター'],['piano','ピアノ'],['drums','ドラム']],metroInstrument)+select('menu','練習メニュー',MENU_LABELS[metroInstrument].map(v=>[v,v]),metroMenu)+'</div><p class="hint">このメニューの前回BPM：'+(prev||'未記録')+'</p><div class="center"><div class="tempo" id="tempo">'+p.bpm+'</div><span class="eyebrow">BEATS PER MINUTE</span><div class="beats">'+Array.from({length:p.beats},()=>'<i class="beat"></i>').join('')+'</div><div class="row" style="justify-content:center"><button id="minus">−</button>'+number('bpm','BPM',30,300,p.bpm)+'<button id="plus">＋</button><button id="tap">TAP</button></div></div><div class="row">'+select('beats','拍子（クリック）',[[2,'2/4'],[3,'3/4'],[4,'4/4'],[6,'6/4']],p.beats)+select('sound','音', [['click','クリック'],['8beat','ドラム 8ビート'],['half','ドラム ハーフタイム']],p.sound)+'</div><p class="hint">ドラムは4拍固定。音は開始ボタンを押した時だけ再生。</p><button class="primary" id="playMetro" style="width:100%;margin-top:12px">'+(metroRunning?'■ 停止':'▶ 再生')+'</button></section>';
- const restart=()=>{if(active)stopTimer();if(metroRunning){audio.stop();metroRunning=false;}render();};
- change('instrument',v=>{if(!MENU_LABELS[v])return;if(active&&!stopTimer())return;metroInstrument=v;metroData.lastInstrument=v;metroMenu=metroPref().lastMenu||MENU_LABELS[v][0];elapsed=0;taps=[];saveMetro();restart();});
- change('menu',v=>{if(!MENU_LABELS[metroInstrument].includes(v))return;if(active&&!stopTimer())return;metroMenu=v;elapsed=0;p.lastMenu=v;saveMetro();restart();});
- function setBpm(v){p.bpm=clamp(v,30,300,p.bpm);saveMetro();restart();}
+ // Playback owns a generation so an old asynchronous resume cannot affect a new screen.
+ if(p.sound!=='click')document.querySelector('#beats').disabled=true;
+ async function scheduleMetro(){
+  const gen=++metroGen;metroRunning=true;render();
+  try{await audio.metronome({...metroPref(),onBeat:i=>{if(gen===metroGen&&screen==='metro')root.querySelectorAll('.beat').forEach((b,j)=>b.classList.toggle('on',i===j));}});}
+  catch(e){if(gen===metroGen&&screen==='metro'){metroRunning=false;render();audioError(e);}}
+ }
+ const changed=()=>{saveMetro();if(metroRunning)void scheduleMetro();else render();};
+ change('instrument',async v=>{if(!MENU_LABELS[v])return;if(active&&!await stopTimer()){render();return;}stopAudio();metroInstrument=v;metroData.lastInstrument=v;metroMenu=metroPref().lastMenu||MENU_LABELS[v][0];elapsed=0;taps=[];saveMetro();render();});
+ change('menu',async v=>{if(!MENU_LABELS[metroInstrument].includes(v))return;if(active&&!await stopTimer()){render();return;}stopAudio();metroMenu=v;elapsed=0;p.lastMenu=v;saveMetro();render();});
+ function setBpm(v){
+  const bpm=clamp(v,30,300,p.bpm);if(bpm===p.bpm){render();return;}
+  p.bpm=bpm;
+  if(active){active.bpm=bpm;active.bpmHistory||=[];active.bpmHistory.push({at:Date.now(),bpm});checkpoint();}
+  if(active||metroRunning){p.menus||={};p.menus[metroMenu]=bpm;}
+  changed();
+ }
  change('bpm',setBpm);click('minus',()=>setBpm(p.bpm-1));click('plus',()=>setBpm(p.bpm+1));
- click('tap',()=>{const now=performance.now();if(taps.length && now-taps.at(-1)>3000)taps=[];taps.push(now);taps=taps.slice(-6);const bpm=C.bpmFromTaps(taps);if(bpm){p.bpm=bpm;saveMetro();restart();}say(bpm?'TAP '+bpm+' BPM':'もう一度タップ');});
- change('beats',v=>{p.beats=clamp(v,2,6,4);saveMetro();restart();});change('sound',v=>{p.sound=v;if(v!=='click')p.beats=4;saveMetro();restart();});
- click('playMetro',async()=>{if(metroRunning){audio.stop();metroRunning=false;render();return;}try{metroRunning=true;p.menus||={};p.menus[metroMenu]=p.bpm;saveMetro();document.querySelector('#playMetro').textContent='■ 停止';await audio.metronome({...p,onBeat:i=>{if(screen==='metro')root.querySelectorAll('.beat').forEach((b,j)=>b.classList.toggle('on',i===j));}});}catch(e){metroRunning=false;render();audioError(e);}});
+ click('tap',()=>{const now=performance.now();if(taps.length && now-taps.at(-1)>3000)taps=[];taps.push(now);taps=taps.slice(-6);const bpm=C.bpmFromTaps(taps);if(bpm)setBpm(bpm);say(bpm?'TAP '+bpm+' BPM':'もう一度タップ');});
+ change('beats',v=>{if(p.sound!=='click')return;p.beats=[2,3,4,6].includes(+v)?+v:4;changed();});change('sound',v=>{if(!['click','8beat','half'].includes(v))return;p.sound=v;if(v!=='click')p.beats=4;changed();});
+ click('playMetro',()=>{if(metroRunning){audio.stop();metroGen++;metroRunning=false;render();return;}p.menus||={};p.menus[metroMenu]=p.bpm;saveMetro();void scheduleMetro();});
 }
 function pianoKeys(mark=[],arp=false,base=60){
  const white=[];const black=[];let wi=0;
@@ -134,7 +222,7 @@ function nextQuestion(doRender){
 }
 function answer(n){
  if(!q||q.answered)return;clearTimeout(questionTimer);q.answered=true;q.lastCorrect=n===C.mod(q.target.midi);q.total++;if(q.lastCorrect)q.correct++;else q.wrong.push(q.target);
- addRecords([{id:uuid(),date:C.dayKey(Date.now()),domain:screen,ms:0,correct:+q.lastCorrect,count:1,midi:q.target.midi}]);render();
+ const row={id:uuid(),date:C.dayKey(Date.now()),domain:screen,ms:0,correct:+q.lastCorrect,count:1,midi:q.target.midi};render();queueOutcome(row);
 }
 function staff(clef,pos){
  // bottom staff line y=140; each diatonic step 9px. Ledger lines on even positions.
@@ -145,11 +233,41 @@ function staff(clef,pos){
 }
 function drums(){
  const pads=[['crash','クラッシュ'],['ht','ハイタム'],['lt','ロータム'],['ride','ライド'],['hh','ハイハット'],['sn','スネア'],['floor','フロアタム'],['kick','キック']];
- root.innerHTML=heading('ドラム','8ビートを聴いて、叩いて、タイミングを確かめる。')+'<section class="panel"><div class="row">'+number('drumBpm','BPM',40,180,drumBpm)+select('drumType','練習パッド',[['all','全部'],['hh','ハイハットのみ'],['sn','スネアのみ'],['kick','キックのみ']],drumType)+select('drumVariant','パターン',[['8beat','8ビート'],['half','ハーフタイム']],drumVariant)+select('drumBars','小節',[[1,'1小節'],[2,'2小節']],drumBars)+'</div><div class="row" style="margin:12px 0"><button id="demo">▶ お手本</button><button id="beginDrum" class="primary">'+(drumSession?'■ 中断':'叩いて判定')+'</button></div><p id="drumStatus" role="status">'+(drumSession?'スタート！ 音に合わせて叩く':'パッドをタップすると音が鳴ります。')+'</p><div class="pads">'+pads.map(([id,label])=>'<button type="button" data-pad="'+id+'">'+label+'</button>').join('')+'</div><p class="hint">判定目安 ±110ms（テンポに応じて狭める）、良好 ±45ms。遅延補正 '+config.offset+'ms。実機の出力・タッチ遅延により数値が変わります。</p></section>'+(drumResult?drumResultHtml(drumResult):'');
- const update=(fn)=>{stopAudio();drumResult=null;fn();render();};change('drumBpm',v=>update(()=>drumBpm=clamp(v,40,180,drumBpm)));change('drumType',v=>update(()=>drumType=v));change('drumVariant',v=>update(()=>drumVariant=v));change('drumBars',v=>update(()=>drumBars=+v));
- click('demo',()=>{stopAudio();render();audio.playPattern({bpm:drumBpm,bars:drumBars,type:drumType,variant:drumVariant,onFinish:()=>say('お手本おわり')}).catch(audioError);});
- click('beginDrum',()=>{if(drumSession){stopAudio();render();return;}let gen=++drumPlayGen;drumResult=null;drumSession={start:null,hits:[]};render();audio.playPattern({bpm:drumBpm,bars:drumBars,type:drumType,variant:drumVariant,onStart:t=>{if(gen===drumPlayGen&&drumSession)drumSession.start=t;},onFinish:()=>{if(gen!==drumPlayGen||!drumSession)return;const exp=C.expectedHits(drumBpm,drumBars,drumType,drumVariant);drumResult=C.scoreHits(exp,drumSession.hits,config.offset,Math.min(110,Math.floor(15000/drumBpm)));addRecords([{id:uuid(),date:C.dayKey(Date.now()),domain:'drums',ms:0,correct:drumResult.good,count:exp.length,bpm:drumBpm}]);drumSession=null;render();}}).catch(e=>{drumSession=null;render();audioError(e);});});
- root.querySelectorAll('[data-pad]').forEach(b=>{const tap=()=>{const pad=b.dataset.pad;if(drumSession&&drumSession.start!==null&&audio.ctx){drumSession.hits.push({pad,time:(audio.ctx.currentTime-drumSession.start)*1000});audio.drum(pad,audio.ctx.currentTime);return;}audio.unlock().then(c=>audio.drum(pad,c.currentTime)).catch(audioError);};b.addEventListener('pointerdown',e=>{e.preventDefault();tap();});b.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();if(!e.repeat)tap();}});});
+ root.innerHTML=heading('ドラム','8ビートを聴いて、叩いて、タイミングを確かめる。')+'<section class="panel"><div class="row">'+number('drumBpm','BPM',40,180,drumBpm)+select('drumType','練習パッド',[['all','全部'],['hh','ハイハットのみ'],['sn','スネアのみ'],['kick','キックのみ']],drumType)+select('drumVariant','パターン',[['8beat','8ビート'],['half','ハーフタイム']],drumVariant)+select('drumBars','小節',[[1,'1小節'],[2,'2小節']],drumBars)+'</div><div class="row" style="margin:12px 0"><button id="demo">'+(demoRunning?'■ お手本停止':'▶ お手本ループ')+'</button><button id="beginDrum" class="primary">'+(drumSession?'■ 中断':'叩いて判定')+'</button></div><p id="drumStatus" role="status">'+(drumSession?'開始音に合わせて叩く（終了までの入力のみ判定）':demoRunning?'お手本ループ中。練習パッドを変えても拍は継続します。':'パッドをタップすると音が鳴ります。')+'</p><div class="pads">'+pads.map(([id,label])=>'<button type="button" data-pad="'+id+'">'+label+'</button>').join('')+'</div><p class="hint">判定目安 ±110ms（テンポに応じて狭める）、良好 ±45ms。遅延補正 '+config.offset+'ms。実機の出力・タッチ遅延により数値が変わります。</p></section>'+(drumResult?drumResultHtml(drumResult):'');
+ function abortDrum(gen){if(gen!==drumPlayGen||screen!=='drums')return;stopAudio();render();say('音声が停止したため、判定を中断しました。');}
+ function startDemo(){
+  stopAudio();const gen=++drumPlayGen;demoRunning=true;render();
+  audio.loopPattern({bpm:drumBpm,getType:()=>drumType,getVariant:()=>drumVariant,onAbort:()=>abortDrum(gen)}).catch(e=>{if(gen!==drumPlayGen||screen!=='drums')return;stopAudio();render();audioError(e);});
+ }
+ if(drumSession)for(const id of ['drumBpm','drumType','drumVariant','drumBars','demo'])document.querySelector('#'+id).disabled=true;
+ change('drumBpm',v=>{if(drumSession)return;drumBpm=clamp(v,40,180,drumBpm);drumResult=null;if(demoRunning)startDemo();else render();});
+ change('drumType',v=>{if(drumSession)return;drumType=v;drumResult=null;render();});
+ change('drumVariant',v=>{if(drumSession)return;drumVariant=v;drumResult=null;render();});
+ change('drumBars',v=>{if(drumSession)return;drumBars=+v;drumResult=null;render();});
+ click('demo',()=>{if(demoRunning){stopAudio();render();}else startDemo();});
+ click('beginDrum',()=>{
+  if(drumSession){stopAudio();render();return;}
+  stopAudio();let gen=++drumPlayGen;drumResult=null;
+  const bpm=drumBpm,bars=drumBars,type=drumType,variant=drumVariant,offset=config.offset;
+  const session={start:null,hits:[],duration:bars*8*30000/bpm};drumSession=session;render();
+  const live=()=>gen===drumPlayGen&&screen==='drums'&&drumSession===session;
+  audio.playPattern({bpm,bars,type,variant,onStart:t=>{if(live())session.start=t;},
+    onAbort:()=>abortDrum(gen),onFinish:()=>{
+      if(!live())return;
+      const exp=C.expectedHits(bpm,bars,type,variant);drumResult=C.scoreHits(exp,session.hits,offset,Math.min(110,Math.floor(15000/bpm)));
+      queueOutcome({id:uuid(),date:C.dayKey(Date.now()),domain:'drums',ms:0,correct:drumResult.good,count:exp.length,bpm});drumSession=null;render();
+    }
+  }).catch(e=>{if(!live())return;stopAudio();render();audioError(e);});
+ });
+ root.querySelectorAll('[data-pad]').forEach(b=>{
+  const tap=()=>{
+   const pad=b.dataset.pad,session=drumSession,gen=drumPlayGen;
+   if(session){if(session.start===null||!audio.ctx||audio.ctx.state!=='running')return;const time=(audio.ctx.currentTime-session.start)*1000;
+     audio.drum(pad,audio.ctx.currentTime);if(C.hitInWindow(time,session.duration))session.hits.push({pad,time});return;}
+   audio.unlock().then(c=>{if(screen==='drums'&&gen===drumPlayGen&&c.state==='running')audio.drum(pad,c.currentTime);}).catch(e=>{if(screen==='drums'&&gen===drumPlayGen)audioError(e);});
+  };
+  b.addEventListener('pointerdown',e=>{e.preventDefault();tap();});b.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();if(!e.repeat)tap();}});
+ });
 }
 function drumResultHtml(r){const early=r.rows.filter(x=>x.status==='early').length,late=r.rows.filter(x=>x.status==='late').length,miss=r.rows.filter(x=>x.status==='miss').length;
  return '<section class="panel"><h2>判定結果</h2><div class="row"><span class="tag">良好 '+r.good+'</span><span class="tag">早い '+early+'</span><span class="tag">遅い '+late+'</span><span class="tag">抜け '+miss+'</span><span class="tag">余分 '+r.extras+'</span></div><p>'+ (miss?'まずBPMを10下げ、一種類のパッドから。':early>late?'早くなりがちです。クリックを聴いてから叩きましょう。':late>early?'遅れがちです。BPMを下げて確認しましょう。':'良い調子です。もう一度練習しましょう。')+'</p><div class="sheet"><table><thead><tr><th>時刻</th><th>パッド</th><th>結果</th></tr></thead><tbody>'+r.rows.map(x=>'<tr><td>'+Math.round(x.time)+'ms</td><td>'+({hh:'HH',sn:'SN',kick:'KICK'})[x.pad]+'</td><td>'+(x.error===null?'抜け':(x.error>0?'+':'')+Math.round(x.error)+'ms')+'</td></tr>').join('')+'</tbody></table></div></section>';
@@ -167,7 +285,7 @@ function dictionary(){
 function settings(){
  root.innerHTML=heading('設定','この端末だけの設定。','settings',false)+'<section class="panel"><label class="setting-line">ドレミ表記<input id="jp" type="checkbox" '+(config.jp?'checked':'')+'></label><label class="setting-line">星ぐがちゃんの応援<input id="mascot" type="checkbox" '+(config.mascot?'checked':'')+'></label><label class="setting-line">音量<input id="volume" type="range" min="0" max="100" value="'+Math.round(config.volume*100)+'"></label><div class="setting-line">'+number('offset','ドラム遅延補正（ms）',-300,300,config.offset)+'</div><p class="hint">遅延値は入力時刻から差し引きます。実機で調整してください。初回は静止画のみ。</p></section><section class="panel"><h2>データ</h2><p class="hint">記録のバックアップをJSONで書き出せます。復元・端末同期は今後の対応。ブラウザのデータ削除にはご注意ください。</p><button id="export">JSON書き出し</button></section>';
  const save=()=>write(K.settings,config);bind('jp','change',e=>{config.jp=e.target.checked;save();});bind('mascot','change',e=>{config.mascot=e.target.checked;save();});bind('volume','input',e=>{config.volume=+e.target.value/100;audio.setVolume(config.volume);save();});change('offset',v=>{config.offset=clamp(v,-300,300,0);save();render();});
- click('export',()=>{const blob=new Blob([JSON.stringify({version:1,settings:config,records:records(),metro:metroData},null,2)],{type:'application/json'});const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download='off-studio-'+C.dayKey(Date.now())+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);});
+ click('export',()=>{const blob=new Blob([JSON.stringify({version:1,settings:config,records:records(),unsaved:pendingOutcome,metro:metroData},null,2)],{type:'application/json'});const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download='off-studio-'+C.dayKey(Date.now())+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);});
 }
 document.querySelector('#settings').onclick=()=>navigate('settings');document.querySelectorAll('[data-nav]').forEach(b=>b.onclick=()=>navigate(b.dataset.nav));document.querySelector('.brand').onclick=e=>{e.preventDefault();navigate('home');};
 navigate(location.hash.slice(1)||'home',false,true);
