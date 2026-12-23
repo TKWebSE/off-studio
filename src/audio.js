@@ -50,16 +50,16 @@ export class StudioAudio{
    }
   };tick();if(id===this.generation)this.timer=setInterval(tick,25);
  }
- async playPattern({bpm=80,bars=2,type='all',variant='8beat',onFinish,onStart,onAbort}){
+ async playPattern({bpm=80,bars=2,type='all',variant='8beat',onFinish,onStart,onAbort,leadMs=170,finishPaddingMs=120}){
   this.stop();const id=this.generation,c=await this.unlock();if(id!==this.generation)return;
-  const step=30/bpm,start=c.currentTime+.17;onStart?.(start);
+  const step=30/bpm,start=c.currentTime+leadMs/1000;onStart?.(start);
   for(let b=0;b<bars;b++)for(const e of rhythmPattern(type,variant))this.drum(e.pad,start+(b*8+e.step)*step);
   const end=start+bars*8*step;
   this.timer=setInterval(()=>{
    if(id!==this.generation)return;
    if(c.state!=='running'){this.stop();onAbort?.();return;}
    // Use the same monotonic audio clock as the scheduled hits.
-   if(c.currentTime>=end+.12){clearInterval(this.timer);this.timer=null;onFinish?.();}
+   if(c.currentTime>=end+finishPaddingMs/1000){clearInterval(this.timer);this.timer=null;onFinish?.();}
   },25);
  }
 }

@@ -46,15 +46,15 @@ async function finalize(session,end){
 function pendingInfo(){
  const box=document.querySelector('#pendingRecord');
  if(!box)return;
- const old=read(K.active,null);box.hidden=!old||!!active;
- if(old&&!active){box.querySelector('span').textContent='未終了の記録：'+domainName(old.domain||'')+'（別タブで記録中、または復元待ち）';}
+ const old=read(K.active,null);box.hidden=old===null||!!active;
+ if(old!==null&&!active){box.querySelector('span').textContent=C.validPending(old)?'未終了の記録：'+domainName(old.domain)+'（別タブで記録中、または復元待ち）':'未終了データの形式を確認できません。元データを保持しています。';}
 }
 async function recover(){
  if(!locks()){say('Web Locks対応ブラウザで開いてください。');return;}
  if(active){say('記録中です。先に終了してください。');return;}
  try{await locks().request(LOCK_RECORDING,{ifAvailable:true},async lock=>{
    if(!lock){say('別のタブで記録中です。そのタブで終了してください。');return;}
-   const old=read(K.active,null);if(!old){say('復元する記録はありません。');return;}
+   const old=read(K.active,null);if(old===null){say('復元する記録はありません。');return;}
    if(!C.validPending(old)){say('未終了の記録を確認できません。データは削除していません。');return;}
    if(await finalize(old,old.checkpoint)&&write(K.active,null))say('最後に保存された時点までの記録を復元しました。');
  });}catch{say('記録の復元に失敗しました。データは保持されています。');}
@@ -69,7 +69,7 @@ async function startTimer(){
    locks().request(LOCK_RECORDING,{ifAvailable:true},async lock=>{
     if(!lock){say('別のタブで記録中です。そのタブで終了してください。');ready();return;}
     if(screen!==nowScreen||activeLabel()!==domain){ready();return;}
-    if(read(K.active,null)){say('未終了の記録があります。復元ボタンで確認してください。');pendingInfo();ready();return;}
+    if(read(K.active,null)!==null){say('未終了の記録があります。復元ボタンで確認してください。');pendingInfo();ready();return;}
     const now=Date.now(),bpm=screen==='metro'?metroPref().bpm:null;
     const session={id:uuid(),start:now,checkpoint:now,domain,bpm,bpmHistory:bpm?[{at:now,bpm}]:[]};
     if(!write(K.active,session)){ready();return;}
@@ -251,7 +251,7 @@ function drums(){
   const bpm=drumBpm,bars=drumBars,type=drumType,variant=drumVariant,offset=config.offset;
   const session={start:null,hits:[],duration:bars*8*30000/bpm};drumSession=session;render();
   const live=()=>gen===drumPlayGen&&screen==='drums'&&drumSession===session;
-  audio.playPattern({bpm,bars,type,variant,onStart:t=>{if(live())session.start=t;},
+  audio.playPattern({bpm,bars,type,variant,...C.rhythmWindow(offset),onStart:t=>{if(live())session.start=t;},
     onAbort:()=>abortDrum(gen),onFinish:()=>{
       if(!live())return;
       const exp=C.expectedHits(bpm,bars,type,variant);drumResult=C.scoreHits(exp,session.hits,offset,Math.min(110,Math.floor(15000/bpm)));
@@ -263,7 +263,7 @@ function drums(){
   const tap=()=>{
    const pad=b.dataset.pad,session=drumSession,gen=drumPlayGen;
    if(session){if(session.start===null||!audio.ctx||audio.ctx.state!=='running')return;const time=(audio.ctx.currentTime-session.start)*1000;
-     audio.drum(pad,audio.ctx.currentTime);if(C.hitInWindow(time,session.duration))session.hits.push({pad,time});return;}
+     audio.drum(pad,audio.ctx.currentTime);if(C.hitInWindow(time,session.duration,config.offset))session.hits.push({pad,time});return;}
    audio.unlock().then(c=>{if(screen==='drums'&&gen===drumPlayGen&&c.state==='running')audio.drum(pad,c.currentTime);}).catch(e=>{if(screen==='drums'&&gen===drumPlayGen)audioError(e);});
   };
   b.addEventListener('pointerdown',e=>{e.preventDefault();tap();});b.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();if(!e.repeat)tap();}});
@@ -272,10 +272,10 @@ function drums(){
 function drumResultHtml(r){const early=r.rows.filter(x=>x.status==='early').length,late=r.rows.filter(x=>x.status==='late').length,miss=r.rows.filter(x=>x.status==='miss').length;
  return '<section class="panel"><h2>判定結果</h2><div class="row"><span class="tag">良好 '+r.good+'</span><span class="tag">早い '+early+'</span><span class="tag">遅い '+late+'</span><span class="tag">抜け '+miss+'</span><span class="tag">余分 '+r.extras+'</span></div><p>'+ (miss?'まずBPMを10下げ、一種類のパッドから。':early>late?'早くなりがちです。クリックを聴いてから叩きましょう。':late>early?'遅れがちです。BPMを下げて確認しましょう。':'良い調子です。もう一度練習しましょう。')+'</p><div class="sheet"><table><thead><tr><th>時刻</th><th>パッド</th><th>結果</th></tr></thead><tbody>'+r.rows.map(x=>'<tr><td>'+Math.round(x.time)+'ms</td><td>'+({hh:'HH',sn:'SN',kick:'KICK'})[x.pad]+'</td><td>'+(x.error===null?'抜け':(x.error>0?'+':'')+Math.round(x.error)+'ms')+'</td></tr>').join('')+'</tbody></table></div></section>';
 }
-function domainName(v){const [d,a,b]=v.split('/');return d==='metro'?'メトロノーム / '+(names[a]||a)+' / '+(b||''):(names[d]||d);}
+function domainName(v){if(typeof v!=='string')return '不明な記録';const [d,a,b]=v.split('/');return d==='metro'?'メトロノーム / '+(names[a]||a)+' / '+(b||''):(names[d]||d);}
 function review(){
  const t=weekData(),max=Math.max(1,...Object.values(t.days)),total=Object.values(t.days).reduce((s,n)=>s+n,0);
- root.innerHTML=heading('ふり返り','日本時間、午前4時区切りの最近7日間。','review',false)+'<section class="panel"><div class="row spread"><h2>練習時間</h2><strong>'+showMinutes(total)+'</strong></div><div class="bar-chart">'+Object.entries(t.days).map(([d,ms])=>'<div class="bar-wrap"><span>'+showMinutes(ms)+'</span><div class="bar" style="height:'+Math.round(ms/max*75)+'%"></div><span>'+d.slice(5)+'</span></div>').join('')+'</div><p class="hint">— は練習時間の記録なし。問題への回答だけでも正答率は記録されます。</p></section><section class="panel"><h2>練習別</h2><ul class="list">'+(Object.keys(t.domains).length?Object.entries(t.domains).map(([d,v])=>'<li><span>'+ESC(domainName(d))+'</span><span>'+showMinutes(v.ms)+(v.count?' / '+Math.round(v.correct/v.count*100)+'% ('+v.correct+'/'+v.count+')':'')+'</span></li>').join(''):'<li>まだ記録がありません。</li>')+'</ul></section><section class="panel"><h2>最近の記録</h2><ul class="list">'+records().slice(-12).reverse().map(r=>'<li><span>'+ESC(r.date)+' '+ESC(domainName(r.domain||''))+'</span><span>'+showMinutes(r.ms)+(r.count?' '+r.correct+'/'+r.count:'')+'</span></li>').join('')+'</ul></section>';
+ root.innerHTML=heading('ふり返り','日本時間、午前4時区切りの最近7日間。','review',false)+'<section class="panel"><div class="row spread"><h2>練習時間</h2><strong>'+showMinutes(total)+'</strong></div><div class="bar-chart">'+Object.entries(t.days).map(([d,ms])=>'<div class="bar-wrap"><span>'+showMinutes(ms)+'</span><div class="bar" style="height:'+Math.round(ms/max*75)+'%"></div><span>'+d.slice(5)+'</span></div>').join('')+'</div><p class="hint">— は練習時間の記録なし。問題への回答だけでも正答率は記録されます。</p></section><section class="panel"><h2>練習別</h2><ul class="list">'+(Object.keys(t.domains).length?Object.entries(t.domains).map(([d,v])=>'<li><span>'+ESC(domainName(d))+'</span><span>'+showMinutes(v.ms)+(v.count?' / '+ESC(Math.round(v.correct/v.count*100))+'% ('+ESC(v.correct)+'/'+ESC(v.count)+')':'')+'</span></li>').join(''):'<li>まだ記録がありません。</li>')+'</ul></section><section class="panel"><h2>最近の記録</h2><ul class="list">'+records().slice(-12).reverse().map(r=>'<li><span>'+ESC(r.date)+' '+ESC(domainName(r.domain||''))+'</span><span>'+showMinutes(r.ms)+(r.count?' '+ESC(r.correct)+'/'+ESC(r.count):'')+'</span></li>').join('')+'</ul></section>';
 }
 function dictionary(){
  const chord=C.chordMidi(dictRoot,dictType),voicing=C.guitarVoicing(dictRoot,dictType);

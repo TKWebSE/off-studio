@@ -97,5 +97,6 @@ export function mergeRecords(previous,rows){const ids=new Set(previous.map(r=>r.
 export function validPending(old){return !!(old&&typeof old.id==='string'&&validDomain(old.domain)&&Number.isFinite(old.start)&&Number.isFinite(old.checkpoint)&&old.checkpoint>=old.start);}
 
 export function validDomain(v){return ['piano','guitar','sight','ear','drums'].includes(v)||typeof v==='string'&&/^metro\/(guitar|piano|drums)\/(クロマチック|スケール|コードチェンジ|曲練|コード|アルペジオ|8ビート|ハーフタイム)$/.test(v);}
-export function validRecord(r){return !!(r&&typeof r.id==='string'&&typeof r.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(r.date)&&validDomain(r.domain)&&Number.isFinite(r.ms)&&r.ms>=0&&(r.count===undefined||(Number.isInteger(r.count)&&r.count>=0&&Number.isInteger(r.correct)&&r.correct>=0&&r.correct<=r.count)));}
-export function hitInWindow(time,duration){return Number.isFinite(time)&&Number.isFinite(duration)&&time>=0&&time<duration;}
+export function validRecord(r){return !!(r&&typeof r.id==='string'&&typeof r.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(r.date)&&validDomain(r.domain)&&Number.isFinite(r.ms)&&r.ms>=0&&((r.count===undefined&&r.correct===undefined)||(Number.isSafeInteger(r.count)&&r.count>=0&&Number.isSafeInteger(r.correct)&&r.correct>=0&&r.correct<=r.count)));}
+export function hitInWindow(time,duration,offset=0){return Number.isFinite(time)&&Number.isFinite(duration)&&Number.isFinite(offset)&&time-offset>=0&&time-offset<duration;}
+export function rhythmWindow(offset=0){return {leadMs:Math.max(170,100-offset),finishPaddingMs:120+Math.max(0,offset)};}
