@@ -31,6 +31,30 @@ jobs:
         run: |
           npx cap add android
           npx cap sync android
+      - name: Turn off long-press vibration and selection in the WebView
+        run: |
+          f=android/app/src/main/java/io/github/tkwebse/offstudio/MainActivity.java
+          cat > "$f" <<'JAVA'
+          package io.github.tkwebse.offstudio;
+
+          import android.webkit.WebView;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+              @Override
+              public void onStart() {
+                  super.onStart();
+                  // Keys and pads are held for as long as a note should sound, so a long press must not
+                  // vibrate or start text selection. Touch events still reach the page.
+                  WebView web = getBridge().getWebView();
+                  web.setHapticFeedbackEnabled(false);
+                  web.setLongClickable(false);
+                  web.setOnLongClickListener(v -> true);
+              }
+          }
+          JAVA
+          sed -i 's/^          //' "$f"
+          cat "$f"
       - name: Use the Off Studio icon
         run: |
           res=android/app/src/main/res

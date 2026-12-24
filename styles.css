@@ -199,3 +199,7 @@ body.stage .kit.upright{height:min(calc(var(--H) - 70px),calc((var(--W) - 34% - 
 .drum-side .drum-controls .row{order:6;flex-wrap:nowrap;gap:6px}.drum-side .drum-controls .row select{min-height:38px;font-size:.85rem;padding:0 6px}
 .drum-side .hint{order:7}.drum-side .warning{order:8}
 .drum-side .seq{padding:6px}.drum-side .seq-cell{height:18px}
+/* No selection or focus ring on instruments (keyboard focus still shows with :focus-visible elsewhere). */
+body.stage{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.pkey,.fret,.drum{outline:none;-webkit-tap-highlight-color:transparent}
+.pkey:focus:not(:focus-visible),.fret:focus:not(:focus-visible),.drum:focus:not(:focus-visible){outline:none;box-shadow:none}
