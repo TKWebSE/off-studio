@@ -134,7 +134,7 @@ const GUITAR_TONES={acoustic:'アコギ',nylon:'ナイロン弦',clean:'エレ�
 // In landscape the screen is already wide, so the keyboard is always horizontal there.
 const portrait=matchMedia('(orientation: portrait)');portrait.addEventListener?.('change',()=>{if(['piano','guitar'].includes(screen)||screen==='drums'&&!drumSession)render();});
 const PIANO_TONES={piano:'ピアノ',epiano:'エレピ',organ:'オルガン',synth:'シンセ',soft:'やわらか'};
-const STATE_RULES={pianoRoot:v=>Number.isInteger(v)&&v>=0&&v<12,pianoChord:v=>Object.hasOwn(C.CHORDS,v),pianoArp:v=>typeof v==='boolean',pianoVertical:v=>typeof v==='boolean',pianoTone:v=>Object.hasOwn(PIANO_TONES,v),pianoMode:v=>['learn','quiz'].includes(v),guitarTone:v=>Object.hasOwn(GUITAR_TONES,v),guitarWindow:v=>[0,12].includes(v),pianoQuizType:v=>['note','chord'].includes(v),guitarMode:v=>['learn','quiz'].includes(v),guitarVertical:v=>typeof v==='boolean',guitarRoot:v=>Number.isInteger(v)&&v>=0&&v<12,guitarShape:v=>C.SHAPES.includes(v),guitarDegrees:v=>typeof v==='boolean',dictRoot:v=>Number.isInteger(v)&&v>=0&&v<12,dictType:v=>Object.hasOwn(C.CHORDS,v),drumBpm:v=>Number.isInteger(v)&&v>=40&&v<=180,drumType:v=>['all','hh','sn','kick'].includes(v),drumVariant:v=>['8beat','half'].includes(v),drumBars:v=>[1,2].includes(v),quizClef:v=>['treble','bass','mix'].includes(v),quizRange:v=>['staff','ledger'].includes(v),quizLimit:v=>[0,5,10,20].includes(v),quizAcc:v=>['none','with'].includes(v),earRange:v=>['mid','wide'].includes(v),earWave:v=>['triangle','sine','square'].includes(v),earReplays:v=>[0,1,3].includes(v),earAutoRef:v=>typeof v==='boolean'};
+const STATE_RULES={pianoRoot:v=>Number.isInteger(v)&&v>=0&&v<12,pianoChord:v=>Object.hasOwn(C.CHORDS,v),pianoArp:v=>typeof v==='boolean',pianoVertical:v=>typeof v==='boolean',pianoTone:v=>Object.hasOwn(PIANO_TONES,v),pianoMode:v=>['learn','quiz'].includes(v),guitarTone:v=>Object.hasOwn(GUITAR_TONES,v),guitarWindow:v=>[0,12].includes(v),pianoQuizType:v=>['note','chord'].includes(v),guitarMode:v=>['learn','quiz'].includes(v),guitarVertical:v=>typeof v==='boolean',guitarRoot:v=>Number.isInteger(v)&&v>=0&&v<12,guitarShape:v=>C.SHAPES.includes(v),guitarDegrees:v=>typeof v==='boolean',dictRoot:v=>Number.isInteger(v)&&v>=0&&v<12,dictType:v=>Object.hasOwn(C.CHORDS,v),drumBpm:v=>Number.isInteger(v)&&v>=40&&v<=180,drumType:v=>C.DRUM_TYPES.includes(v),drumVariant:v=>['8beat','half'].includes(v),drumBars:v=>[1,2].includes(v),quizClef:v=>['treble','bass','mix'].includes(v),quizRange:v=>['staff','ledger'].includes(v),quizLimit:v=>[0,5,10,20].includes(v),quizAcc:v=>['none','with'].includes(v),earRange:v=>['mid','wide'].includes(v),earWave:v=>['triangle','sine','square'].includes(v),earReplays:v=>[0,1,3].includes(v),earAutoRef:v=>typeof v==='boolean'};
 function stateNow(){return {pianoRoot,pianoChord,pianoArp,pianoVertical,pianoTone,pianoMode,pianoQuizType,guitarMode,guitarTone,guitarWindow,guitarVertical,guitarRoot,guitarShape,guitarDegrees,dictRoot,dictType,drumBpm,drumType,drumVariant,drumBars,quizClef,quizRange,quizLimit,quizAcc,earRange,earWave,earReplays,earAutoRef};}
 {const saved=read(K.state,{}),ok={};for(const [k,rule] of Object.entries(STATE_RULES))if(rule(saved?.[k]))ok[k]=saved[k];
  ({pianoRoot=pianoRoot,pianoChord=pianoChord,pianoArp=pianoArp,pianoVertical=pianoVertical,pianoTone=pianoTone,pianoMode=pianoMode,pianoQuizType=pianoQuizType,guitarMode=guitarMode,guitarTone=guitarTone,guitarWindow=guitarWindow,guitarVertical=guitarVertical,guitarRoot=guitarRoot,guitarShape=guitarShape,guitarDegrees=guitarDegrees,dictRoot=dictRoot,dictType=dictType,drumBpm=drumBpm,drumType=drumType,drumVariant=drumVariant,drumBars=drumBars,quizClef=quizClef,quizRange=quizRange,quizLimit=quizLimit,quizAcc=quizAcc,earRange=earRange,earWave=earWave,earReplays=earReplays,earAutoRef=earAutoRef}=ok);}
@@ -153,11 +153,17 @@ async function navigate(target,focus=true,internal=false){
   if(active){routing=true;const okay=await stopTimer();routing=false;if(!okay)return;}
   stopAudio();resetQuiz();pq=null;gq=null;elapsed=0;drumResult=null;cal=null;calResult=null;screen=target;userPaused=false;idlePaused=false;lastActivity=Date.now();
   if(PRAC.includes(target)){last=target;write(K.last,target);}
-  if(!internal&&location.hash!=='#'+target)history.replaceState(null,'','#'+target);
+  if(!internal&&location.hash!=='#'+target)history.pushState(null,'','#'+target);
   render();if(focus){root.focus({preventScroll:true});window.scrollTo(0,0);}
   autoStart();
 }
 window.addEventListener('hashchange',()=>navigate(location.hash.slice(1),true,true));
+// Android app: the back gesture goes to the previous screen; from home it leaves the app.
+const nativeApp=window.Capacitor?.Plugins?.App;
+nativeApp?.addListener?.('backButton',({canGoBack})=>{
+ if(document.querySelector('.judge'))document.querySelector('.judge').remove();
+ if(screen==='home')nativeApp.exitApp();else if(canGoBack)history.back();else navigate('home');
+});
 window.addEventListener('storage',e=>{if(e.key===K.active)pendingInfo();});
 function mascot(path,cls='mascot'){return config.mascot?'<img class="'+cls+'" src="assets/hoshiguga/'+path+'.png" alt="">':'';}
 // Slim title bar for every screen except home (the large banner with the character is home only).
@@ -435,7 +441,7 @@ function drums(){
  const live=drumLive?'<div class="live"><span class="good">OK '+drumLive.good+'</span><span class="early">早い '+drumLive.early+'</span><span class="late">遅い '+drumLive.late+'</span><span class="extra">余分 '+drumLive.extra+'</span></div>':'';
  root.innerHTML=heading('ドラム','お手本で光るパッドを覚えて、同じタイミングで叩く。')+'<section class="land-panel drum-land"><div class="drum-side">'
   +'<div class="drum-controls"><div class="bpm-step"><button id="bpmDown" aria-label="BPMを5下げる">−</button><div><strong id="bpmVal">'+drumBpm+'</strong><small>BPM</small></div><button id="bpmUp" aria-label="BPMを5上げる">＋</button></div>'
-  +'<div class="row">'+select('drumVariant','パターン',[['8beat','8ビート'],['half','ハーフタイム']],drumVariant)+select('drumType','叩くパッド',[['all','全部'],['hh','ハイハット'],['sn','スネア'],['kick','キック']],drumType)+select('drumBars','長さ',[[1,'1小節'],[2,'2小節']],drumBars)+'</div></div>'
+  +'<div class="row">'+select('drumVariant','パターン',[['8beat','8ビート'],['half','ハーフタイム']],drumVariant)+select('drumType','叩くパッド',[['all','全部'],['hh','ハイハットだけ'],['sn','スネアだけ'],['kick','キックだけ'],['hh+sn','ハイハット＋スネア'],['hh+kick','ハイハット＋キック'],['sn+kick','ハイハット以外']],drumType)+select('drumBars','長さ',[[1,'1小節'],[2,'2小節']],drumBars)+'</div></div>'
   +'<div class="drum-actions"><button id="demo" class="big'+(demoRunning?' on':'')+'">'+(demoRunning?'■ お手本を止める':'▶ お手本')+'</button><button id="beginDrum" class="big primary'+(running?' on':'')+'">'+(running?'■ 中断':'🥁 叩いて判定')+'</button></div>'
   +'<div class="drum-status" id="drumStatus" role="status">'+status+'</div>'+live+seq
   +'<p class="hint">4カウントのあと、光るパッドを叩きます。±45ms以内がOK。遅延補正 '+config.offset+'ms</p>'+(config.calibrated[config.output]?'':'<p class="warning">遅延補正が未計測（早い・遅いは目安）<button id="toCal">計測する</button></p>')+'</div>'+kit+'</section>'+(drumResult?drumResultHtml(drumResult):'');
