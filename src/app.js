@@ -132,7 +132,7 @@ let cal=null,calResult=null,lastResult=null;
 // 「前回の続き」: per-screen choices are restored on launch. Nothing plays until a button is pressed.
 const GUITAR_TONES={acoustic:'アコギ',nylon:'ナイロン弦',clean:'エレキ（クリーン）',drive:'エレキ（歪み）',guitar:'シンセ'};
 // In landscape the screen is already wide, so the keyboard is always horizontal there.
-const portrait=matchMedia('(orientation: portrait)');portrait.addEventListener?.('change',()=>{if(['piano','guitar'].includes(screen))render();});
+const portrait=matchMedia('(orientation: portrait)');portrait.addEventListener?.('change',()=>{if(['piano','guitar'].includes(screen)||screen==='drums'&&!drumSession)render();});
 const PIANO_TONES={piano:'ピアノ',epiano:'エレピ',organ:'オルガン',synth:'シンセ',soft:'やわらか'};
 const STATE_RULES={pianoRoot:v=>Number.isInteger(v)&&v>=0&&v<12,pianoChord:v=>Object.hasOwn(C.CHORDS,v),pianoArp:v=>typeof v==='boolean',pianoVertical:v=>typeof v==='boolean',pianoTone:v=>Object.hasOwn(PIANO_TONES,v),pianoMode:v=>['learn','quiz'].includes(v),guitarTone:v=>Object.hasOwn(GUITAR_TONES,v),pianoQuizType:v=>['note','chord'].includes(v),guitarMode:v=>['learn','quiz'].includes(v),guitarVertical:v=>typeof v==='boolean',guitarRoot:v=>Number.isInteger(v)&&v>=0&&v<12,guitarShape:v=>C.SHAPES.includes(v),guitarDegrees:v=>typeof v==='boolean',dictRoot:v=>Number.isInteger(v)&&v>=0&&v<12,dictType:v=>Object.hasOwn(C.CHORDS,v),drumBpm:v=>Number.isInteger(v)&&v>=40&&v<=180,drumType:v=>['all','hh','sn','kick'].includes(v),drumVariant:v=>['8beat','half'].includes(v),drumBars:v=>[1,2].includes(v),quizClef:v=>['treble','bass','mix'].includes(v),quizRange:v=>['staff','ledger'].includes(v),quizLimit:v=>[0,5,10,20].includes(v),quizAcc:v=>['none','with'].includes(v),earRange:v=>['mid','wide'].includes(v),earWave:v=>['triangle','sine','square'].includes(v),earReplays:v=>[0,1,3].includes(v),earAutoRef:v=>typeof v==='boolean'};
 function stateNow(){return {pianoRoot,pianoChord,pianoArp,pianoVertical,pianoTone,pianoMode,pianoQuizType,guitarMode,guitarTone,guitarVertical,guitarRoot,guitarShape,guitarDegrees,dictRoot,dictType,drumBpm,drumType,drumVariant,drumBars,quizClef,quizRange,quizLimit,quizAcc,earRange,earWave,earReplays,earAutoRef};}
@@ -246,12 +246,16 @@ function piano(){
  change('root',v=>{pianoRoot=+v;render();});change('chord',v=>{pianoChord=v;render();});click('harmony',()=>{pianoArp=false;render();});click('arp',()=>{pianoArp=true;render();});click('playChord',()=>audio.playNotes(notes,pianoArp,pianoTone).catch(audioError));change('tone',v=>{if(!Object.hasOwn(PIANO_TONES,v))return;pianoTone=v;render();audio.playNotes([60],false,v).catch(()=>{});});click('keysDir',()=>{pianoVertical=!pianoVertical;render();});bindModeTabs(v=>pianoMode=v);bindKeys();
 }
 function fretCell(f,stringNo,fret){return '<button type="button" class="fret" data-string="'+stringNo+'" data-fret="'+fret+'" data-midi="'+f.midi+'" data-wave="'+guitarTone+'" aria-label="'+C.note(f.midi)+'、'+stringNo+'弦'+fret+'フレット"><i class="'+(!f.degree?'empty':f.active?'active':'')+' '+(f.degree==='R'?'root':['♭3','5'].includes(f.degree)?'chord':'')+'">'+(f.degree?(guitarDegrees?f.degree:C.note(f.midi)):'')+'</i></button>';}
-// Vertical board: nut at the top, frets go down, 6th string on the left (right when left-handed).
+// Turned board: read it with the phone turned to the right, like a guitar diagram
+// (nut on the left, 6th string at the bottom). Left-handed mirrors it (nut on the right).
+// On screen: 1st string in the left column, 6th on the right, fret 0 at the bottom; text is rotated.
 function fretboardVertical(rootPc,shape,blank=false){
- const rows=blankRows(C.guitarScale(rootPc,shape),blank),order=config.lefty?[0,1,2,3,4,5]:[5,4,3,2,1,0],marks=[3,5,7,9,12,15,17,19,21,24];
- let h='<div class="fretboard vertical"><div></div>'+order.map(i=>'<span class="fg-head">'+C.note(C.GUITAR[i])+'<small>'+(i+1)+'弦</small></span>').join('');
- for(let j=0;j<=24;j++)h+='<span class="fg-num'+(marks.includes(j)?' mark':'')+(j===0?' open':'')+'">'+j+'</span>'+order.map(i=>fretCell(rows[i][j],i+1,j)).join('');
- return h+'</div>';
+ const rows=blankRows(C.guitarScale(rootPc,shape),blank),order=[0,1,2,3,4,5],marks=[3,5,7,9,12,15,17,19,21,24];
+ const frets=Array.from({length:25},(_,j)=>config.lefty?j:24-j);
+ const names=order.map(i=>'<span class="fg-head"><b>'+C.note(C.GUITAR[i])+'<small>'+(i+1)+'弦</small></b></span>').join('')+'<span></span>';
+ let h='<div class="fretboard vertical'+(config.lefty?' lefty-v':'')+'">'+(config.lefty?names:'');
+ for(const j of frets)h+=order.map(i=>fretCell(rows[i][j],i+1,j)).join('')+'<span class="fg-num'+(marks.includes(j)?' mark':'')+'"><b>'+j+'</b></span>';
+ return h+(config.lefty?'':names)+'</div>';
 }
 const blankRows=(rows,blank)=>blank?rows.map(r=>r.map(f=>({...f,degree:null,active:false}))):rows;
 function fretboard(rootPc,shape,degrees,blank=false){
@@ -261,7 +265,7 @@ function bindGuitarTone(){change('gtone',v=>{if(!Object.hasOwn(GUITAR_TONES,v))r
 function guitar(){
  const top=heading('ギター','')+modeTabs(guitarMode);if(guitarMode==='quiz'){guitarQuiz(top);return;}
  const [a,b]=C.shapeRange(guitarRoot,guitarShape);
- root.innerHTML=top+'<section class="panel"><div class="row">'+rootSelect('root',guitarRoot)+select('gtone','音色',Object.entries(GUITAR_TONES),guitarTone)+'<button id="rootDown">−半音</button><button id="rootUp">＋半音</button></div><p class="hint">CAGED：'+guitarShape+' 型の目安 '+a+'〜'+b+'フレット</p><div class="row">'+C.SHAPES.map(x=>'<button data-shape="'+x+'" class="'+(x===guitarShape?'on':'')+'">'+x+'</button>').join('')+'<button id="degree">'+(guitarDegrees?'度数を表示中':'音名を表示中')+'</button><button id="lefty" class="'+(config.lefty?'on':'')+'">左利き表示</button><button id="boardDir">'+(guitarVertical?'指板：縦':'指板：横')+'</button></div>'+(guitarVertical?fretboardVertical(guitarRoot,guitarShape):fretboard(guitarRoot,guitarShape,guitarDegrees))+'<p class="hint">金＝ルート、緑＝♭3・5、青＝4・♭7。選択ポジションを強調。横にスクロールできます。</p></section>';
+ root.innerHTML=top+'<section class="panel"><div class="row">'+rootSelect('root',guitarRoot)+select('gtone','音色',Object.entries(GUITAR_TONES),guitarTone)+'<button id="rootDown">−半音</button><button id="rootUp">＋半音</button></div><p class="hint">CAGED：'+guitarShape+' 型の目安 '+a+'〜'+b+'フレット</p><div class="row">'+C.SHAPES.map(x=>'<button data-shape="'+x+'" class="'+(x===guitarShape?'on':'')+'">'+x+'</button>').join('')+'<button id="degree">'+(guitarDegrees?'度数を表示中':'音名を表示中')+'</button><button id="lefty" class="'+(config.lefty?'on':'')+'">左利き表示</button><button id="boardDir">'+(guitarVertical?'指板：縦':'指板：横')+'</button></div>'+(guitarVertical&&portrait.matches?fretboardVertical(guitarRoot,guitarShape):fretboard(guitarRoot,guitarShape,guitarDegrees))+'<p class="hint">金＝ルート、緑＝♭3・5、青＝4・♭7。選択ポジションを強調。横にスクロールできます。</p></section>';
  change('root',v=>{guitarRoot=+v;render();});click('rootDown',()=>{guitarRoot=C.mod(guitarRoot-1);render();});click('rootUp',()=>{guitarRoot=C.mod(guitarRoot+1);render();});click('degree',()=>{guitarDegrees=!guitarDegrees;render();});click('lefty',()=>{config.lefty=!config.lefty;write(K.settings,config);render();});click('boardDir',()=>{guitarVertical=!guitarVertical;render();});bindModeTabs(v=>guitarMode=v);bindGuitarTone();bindKeys();root.querySelectorAll('[data-shape]').forEach(b=>b.onclick=()=>{guitarShape=b.dataset.shape;render();});
 }
 // ---- Piano / guitar quiz modes ---------------------------------------------------------------
@@ -317,7 +321,7 @@ function guitarQuiz(top){
  if(!gq)gq={total:0,correct:0,wrong:[],target:null,answered:false,finished:false};
  if(!gq.target&&!gq.finished)nextGuitarQ();
  const t=gq.target,controls='<div class="row">'+select('gtone','音色',Object.entries(GUITAR_TONES),guitarTone)+'<button id="lefty" class="'+(config.lefty?'on':'')+'">左利き表示</button><button id="boardDir">'+(guitarVertical?'指板：縦':'指板：横')+'</button></div>';
- root.innerHTML=top+'<section class="panel">'+controls+(gq.finished?quizDone(gq,'gqAgain','gqLearn'):quizHeader(gq,(t.string+1)+'弦の「'+ESC(keyName(t.pc))+'」を押さえて')+'<p class="hint">光っている弦のどこかを押します（何か所あっても正解）。</p><p id="gqMsg" class="quiz-msg" role="status"></p><button id="gqNext" class="primary big wide" hidden>次へ</button>'+(guitarVertical?fretboardVertical(guitarRoot,guitarShape,true):fretboard(guitarRoot,guitarShape,guitarDegrees,true)))+'</section>';
+ root.innerHTML=top+'<section class="panel">'+controls+(gq.finished?quizDone(gq,'gqAgain','gqLearn'):quizHeader(gq,(t.string+1)+'弦の「'+ESC(keyName(t.pc))+'」を押さえて')+'<p class="hint">光っている弦のどこかを押します（何か所あっても正解）。</p><p id="gqMsg" class="quiz-msg" role="status"></p><button id="gqNext" class="primary big wide" hidden>次へ</button>'+(guitarVertical&&portrait.matches?fretboardVertical(guitarRoot,guitarShape,true):fretboard(guitarRoot,guitarShape,guitarDegrees,true)))+'</section>';
  bindModeTabs(v=>guitarMode=v);bindGuitarTone();
  click('lefty',()=>{config.lefty=!config.lefty;write(K.settings,config);render();});click('boardDir',()=>{guitarVertical=!guitarVertical;render();});
  click('gqAgain',()=>{gq=null;render();});click('gqLearn',()=>{guitarMode='learn';gq=null;render();});
@@ -372,7 +376,9 @@ function staff(clef,pos,acc=0){
 }
 // ---- Drums ---------------------------------------------------------------------------------
 // Portrait kit seen from the drummer's seat. Positions: centre x/y in % of the kit box, size in % of its width.
-const KIT=[['crash','クラッシュ',22,13,38,'cym'],['ride','ライド',79,15,40,'cym'],['ht','ハイタム',38,31,25,'tom'],['lt','ロータム',63,31,25,'tom'],['hh','ハイハット',16,47,31,'cym'],['sn','スネア',42,57,33,'snare'],['floor','フロアタム',80,53,35,'tom'],['kick','キック',50,83,46,'kick']];
+// Kit as seen from the drummer's seat on a landscape view: x/y = centre in % of width/height, d = size in % of height.
+// In portrait the kit is drawn turned 90° (read it with the phone turned to the right); on a landscape screen it is upright.
+const KIT=[['crash','クラッシュ',15,20,44,'cym'],['ht','ハイタム',38,22,30,'tom'],['lt','ロータム',57,22,30,'tom'],['ride','ライド',85,22,48,'cym'],['hh','ハイハット',11,56,38,'cym'],['sn','スネア',31,64,40,'snare'],['floor','フロアタム',79,63,44,'tom'],['kick','キック',55,80,42,'kick']];
 const DRUM_ROWS=[['hh','HH'],['sn','SN'],['kick','BD']];
 let drumLive=null;
 function flashPad(pad,cls,ms=170){const el=root.querySelector('[data-pad="'+pad+'"]');if(!el)return;el.classList.remove(cls);void el.offsetWidth;el.classList.add(cls);clearTimeout(el['_'+cls]);el['_'+cls]=setTimeout(()=>el.classList.remove(cls),ms);}
@@ -382,8 +388,12 @@ function popLabel(pad,text,kind){const el=root.querySelector('[data-pad="'+pad+'
 function showKit(){root.querySelector('#drumStatus')?.scrollIntoView({behavior:'smooth',block:'start'});}
 function drums(){
  const pattern=C.rhythmPattern(drumType,drumVariant),running=!!drumSession;
- const seq='<div class="seq" aria-label="パターン"><span></span>'+[1,'&',2,'&',3,'&',4,'&'].map((n,i)=>'<span class="seq-head" data-step="'+i+'">'+n+'</span>').join('')+DRUM_ROWS.map(([pad,label])=>'<span class="seq-label">'+label+'</span>'+Array.from({length:8},(_,i)=>'<span data-step="'+i+'" class="seq-cell '+(pattern.some(e=>e.pad===pad&&e.step===i)?'on '+pad:'')+'"></span>').join('')).join('')+'</div>';
- const kit='<div class="kit">'+KIT.map(([id,label,x,y,d,kind])=>'<button type="button" class="drum '+kind+(pattern.some(e=>e.pad===id)?' used':'')+'" data-pad="'+id+'" style="left:'+x+'%;top:'+y+'%;width:'+d+'%" aria-label="'+label+'"><span class="drum-label">'+label+'</span></button>').join('')+'</div>';
+ const turned=portrait.matches,steps=[1,'&',2,'&',3,'&',4,'&'],has=(pad,i)=>pattern.some(e=>e.pad===pad&&e.step===i);
+ const cell=(pad,i)=>'<span data-step="'+i+'" class="seq-cell '+(has(pad,i)?'on '+pad:'')+'"></span>';
+ // Turned pattern: steps run bottom→top, HH/SN/BD left→right (reads normally with the phone turned right).
+ const seq=turned?'<div class="seq turned" aria-label="パターン">'+[7,6,5,4,3,2,1,0].map(i=>'<span class="seq-head" data-step="'+i+'"><b>'+steps[i]+'</b></span>'+DRUM_ROWS.map(([pad])=>cell(pad,i)).join('')).join('')+'<span></span>'+DRUM_ROWS.map(([,label])=>'<span class="seq-label"><b>'+label+'</b></span>').join('')+'</div>'
+  :'<div class="seq" aria-label="パターン"><span></span>'+steps.map((n,i)=>'<span class="seq-head" data-step="'+i+'">'+n+'</span>').join('')+DRUM_ROWS.map(([pad,label])=>'<span class="seq-label">'+label+'</span>'+Array.from({length:8},(_,i)=>cell(pad,i)).join('')).join('')+'</div>';
+ const kit='<div class="kit'+(turned?' turned':' upright')+'">'+KIT.map(([id,label,x,y,d,kind])=>'<button type="button" class="drum '+kind+(pattern.some(e=>e.pad===id)?' used':'')+'" data-pad="'+id+'" style="'+(turned?'left:'+y+'%;top:'+(100-x)+'%;width:'+d+'%':'left:'+x+'%;top:'+y+'%;width:'+(d*.75)+'%')+'" aria-label="'+label+'"><span class="drum-label">'+label+'</span></button>').join('')+'</div>';
  const status=running?(drumLive?.count?'<span class="count">'+drumLive.count+'</span>':'光ったパッドを叩いて！'):demoRunning?'お手本中：光ったパッドがその音です':'① お手本で聴いて見る → ② 「叩いて判定」';
  const live=drumLive?'<div class="live"><span class="good">OK '+drumLive.good+'</span><span class="early">早い '+drumLive.early+'</span><span class="late">遅い '+drumLive.late+'</span><span class="extra">余分 '+drumLive.extra+'</span></div>':'';
  root.innerHTML=heading('ドラム','お手本で光るパッドを覚えて、同じタイミングで叩く。')+'<section class="panel drum-panel">'

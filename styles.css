@@ -28,16 +28,6 @@
 .fret.pressed i.empty{background:#e8dcc6;width:14px;height:14px}
 .keys.vertical .pkey{touch-action:pan-y}
 .keys:not(.vertical) .pkey{touch-action:pan-x}
-.fretboard.vertical{min-width:0;width:100%;grid-template-columns:30px repeat(6,1fr);margin-top:12px;direction:ltr}
-.fretboard.vertical .fg-head{text-align:center;font-weight:700;padding-bottom:4px}
-.fretboard.vertical .fg-head small{display:block;font-size:.65rem;color:var(--muted);font-weight:400}
-.fretboard.vertical .fg-num{text-align:center;font-size:.75rem;color:var(--muted)}
-.fretboard.vertical .fg-num.mark{color:var(--gold);font-weight:700}
-.fretboard.vertical .fret{height:46px;border-top:0;border-right:0;border-bottom:2px solid #bfae8c;background:linear-gradient(90deg,#5b4434,#76563a 50%,#5b4434);touch-action:pan-y}
-.fretboard.vertical .fret::before{content:"";position:absolute;left:50%;top:0;bottom:0;width:2px;background:#d8d2c4;opacity:.7}
-.fretboard.vertical .fret i{position:relative}
-.fretboard.vertical .fg-num.open+.fret,.fretboard.vertical .fg-num.open~.fret:nth-child(-n+14){border-bottom:5px solid #efe6d2}
-.fretboard.vertical .fret i.active{width:30px;height:30px;line-height:30px;font-size:12px}
 /* Result screen: large stats and full-width buttons that are easy to hit. */
 .result-view{display:flex;flex-direction:column;gap:14px;margin-top:14px}
 .result-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
@@ -121,3 +111,32 @@
 .keys.vertical .pkey{padding:0 6px}
 .keys.vertical .pkey .keylabel{font-size:.85rem}
 .keys.vertical .pkey.black .keylabel{font-size:.68rem}
+
+/* Turned fretboard (read with the phone turned to the right). */
+.fretboard.vertical{min-width:0;width:100%;grid-template-columns:repeat(6,1fr) 30px;margin-top:12px;direction:ltr}
+.fretboard.vertical .fg-head,.fretboard.vertical .fg-num{display:flex;align-items:center;justify-content:center;height:46px}
+.fretboard.vertical .fg-head b,.fretboard.vertical .fg-num b,.fretboard.vertical .fret i{transform:rotate(-90deg)}
+.fretboard.vertical .fg-head b{display:flex;flex-direction:column;align-items:center;font-size:.9rem;white-space:nowrap}
+.fretboard.vertical .fg-head small{font-size:.62rem;color:var(--muted);font-weight:400}
+.fretboard.vertical .fg-num{font-size:.78rem;color:var(--muted)}
+.fretboard.vertical .fg-num.mark{color:var(--gold);font-weight:700}
+.fretboard.vertical .fret{height:46px;border:0;border-top:2px solid #bfae8c;background:linear-gradient(90deg,#5b4434,#76563a 50%,#5b4434);touch-action:pan-y}
+.fretboard.vertical.lefty-v .fret{border-top:0;border-bottom:2px solid #bfae8c}
+.fretboard.vertical .fret[data-fret="0"]{background:linear-gradient(90deg,#3d2e24,#4c392b 50%,#3d2e24);border-top:6px solid #efe6d2}
+.fretboard.vertical.lefty-v .fret[data-fret="0"]{border-top:0;border-bottom:6px solid #efe6d2}
+.fretboard.vertical .fret::before{content:"";position:absolute;left:50%;top:0;bottom:0;width:2px;background:#d8d2c4;opacity:.7}
+.fretboard.vertical .fret i{position:relative}
+.fretboard.vertical .fret i.active{width:30px;height:30px;line-height:30px;font-size:12px}
+.fretboard.vertical .fret.ts{background:linear-gradient(90deg,#5b4434,#8a6a48 50%,#5b4434);box-shadow:inset 0 0 0 2px #83c6ff88}
+/* Turned drum kit and pattern (portrait; read with the phone turned to the right). */
+.kit.upright{aspect-ratio:4/3;width:min(100%,calc((100vh - 110px)*4/3));margin:0 auto}
+.kit.upright::before{inset:auto 0 0 0;height:30%;background:repeating-linear-gradient(90deg,#3a2a22 0 22px,#33251e 22px 44px)}
+.kit.turned::before{inset:0 0 0 auto;width:30%;height:auto;background:repeating-linear-gradient(0deg,#3a2a22 0 22px,#33251e 22px 44px)}
+.kit.turned .drum-label,.kit.turned .drum.kick::after{transform:rotate(-90deg)}
+.kit.turned .drum.kick::after{bottom:auto;right:14%}
+.kit.turned .pop{top:50%;left:-8px;transform:translateY(-50%) rotate(-90deg);animation:popt .65s ease-out forwards}
+@keyframes popt{from{opacity:1}to{opacity:0;transform:translate(-30px,-50%) rotate(-90deg)}}
+.seq.turned{grid-template-columns:30px repeat(3,1fr);gap:4px}
+.seq.turned .seq-cell{height:26px}
+.seq.turned .seq-head,.seq.turned .seq-label{display:flex;align-items:center;justify-content:center;height:26px}
+.seq.turned .seq-head b,.seq.turned .seq-label b{transform:rotate(-90deg);display:inline-block}
