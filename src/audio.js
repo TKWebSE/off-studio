@@ -1,4 +1,4 @@
-import {freq,rhythmPattern} from './core.js';
+import {freq,rhythmPattern,rampBpm} from './core.js';
 export class StudioAudio{
  constructor(){ this.ctx=null;this.master=null;this.timer=null;this.active=[];this.generation=0;this.volume=.4;this.onBeat=null;this.uiTimers=[]; }
  async unlock(){
@@ -20,22 +20,34 @@ export class StudioAudio{
   const n=c.createBufferSource(),f=c.createBiquadFilter(),g=c.createGain();n.buffer=buffer;f.type='highpass';f.frequency.value=pad==='hh'?5500:1000;g.gain.setValueAtTime(pad==='hh'?.22:.4,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);n.connect(f);f.connect(g);g.connect(this.master);this.track(n,g);n.start(t);n.stop(t+dur+.01);
  }
  stop(){this.generation++;clearInterval(this.timer);this.timer=null;this.uiTimers.forEach(clearTimeout);this.uiTimers=[];for(const n of [...this.active])try{n.stop();}catch{}this.active=[];}
- async metronome({bpm,beats=4,sound='click',onBeat}){
+ // countIn: bars of plain clicks before the pattern. ramp: {every,step,max} raises BPM per bar group.
+ async metronome({bpm,beats=4,sound='click',onBeat,countIn=0,ramp=null,onBpm}){
   this.stop();const id=this.generation;const c=await this.unlock();if(id!==this.generation)return;
-  let next=c.currentTime+.08, index=0;const interval=60/bpm/(sound==='click'?1:2);
+  const perBeat=sound==='click'?1:2,perBar=sound==='click'?beats:8;
+  let next=c.currentTime+.08,index=0,current=bpm;
   const tick=()=>{
    if(id!==this.generation)return;
    if(next<c.currentTime-.05)next=c.currentTime+.03;
    while(next<c.currentTime+.11){
-    const i=index,t=next;
-    if(sound==='click')this.tone(i%beats===0?88:76,t,.045,.24,'triangle');
+    const i=index,t=next,bar=Math.floor(i/perBar),counting=bar<countIn;
+    const bpmNow=counting||!ramp?bpm:rampBpm(bpm,bar-countIn,ramp.every,ramp.step,ramp.max);
+    if(bpmNow!==current){current=bpmNow;const h=setTimeout(()=>{if(id===this.generation)onBpm?.(bpmNow);},Math.max(0,(t-c.currentTime)*1000));this.uiTimers.push(h);}
+    if(sound==='click'||counting){if(i%perBeat===0)this.tone((i/perBeat)%beats===0?88:76,t,.045,counting?.3:.24,'triangle');}
     else for(const e of rhythmPattern('all',sound==='half'?'half':'8beat'))if(e.step===i%8)this.drum(e.pad,t);
-    if(sound==='click'||i%2===0){const h=setTimeout(()=>{this.uiTimers=this.uiTimers.filter(x=>x!==h);if(id===this.generation)onBeat?.(Math.floor(i/(sound==='click'?1:2))%beats);},Math.max(0,(t-c.currentTime)*1000));this.uiTimers.push(h);}
-    next+=interval;index++;
+    if(i%perBeat===0){const h=setTimeout(()=>{this.uiTimers=this.uiTimers.filter(x=>x!==h);if(id===this.generation)onBeat?.(Math.floor(i/perBeat)%beats,counting);},Math.max(0,(t-c.currentTime)*1000));this.uiTimers.push(h);}
+    next+=60/bpmNow/perBeat;index++;
    }
   };tick();this.timer=setInterval(tick,25);
  }
- async playNotes(notes,arp=false){this.stop();const id=this.generation,c=await this.unlock();if(id!==this.generation)return;notes.forEach((n,i)=>this.tone(n,c.currentTime+.035+(arp?i*.32:0),arp?.29:.6,.24/Math.sqrt(arp?1:notes.length),'triangle'));}
+ // Fixed click track for latency calibration. Click times are on the audio clock (ms from start).
+ async clickTrack({bpm=100,count=16,onStart,onFinish}){
+  this.stop();const id=this.generation,c=await this.unlock();if(id!==this.generation)return;
+  const start=c.currentTime+.4,gap=60/bpm,times=[];
+  for(let i=0;i<count;i++){this.tone(i%4===0?88:76,start+i*gap,.05,.3,'triangle');times.push(i*gap*1000);}
+  onStart?.(start,times);
+  this.timer=setInterval(()=>{if(id!==this.generation)return;if(c.currentTime>=start+count*gap+.3){clearInterval(this.timer);this.timer=null;onFinish?.();}},25);
+ }
+ async playNotes(notes,arp=false,wave='triangle'){this.stop();const id=this.generation,c=await this.unlock();if(id!==this.generation)return;notes.forEach((n,i)=>this.tone(n,c.currentTime+.035+(arp?i*.32:0),arp?.29:.6,(wave==='square'?.12:.24)/Math.sqrt(arp?1:notes.length),wave));}
  async loopPattern({bpm=80,getType,getVariant,onBeat,onAbort}){
   this.stop();const id=this.generation,c=await this.unlock();if(id!==this.generation)return;
   let next=c.currentTime+.10,index=0;const step=30/bpm;
