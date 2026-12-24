@@ -12,13 +12,25 @@ export class StudioAudio{
   const c=this.ctx,t=Math.max(time,c.currentTime);const o=c.createOscillator(),g=c.createGain();o.type=wave;o.frequency.value=freq(midi);g.gain.setValueAtTime(.001,t);g.gain.exponentialRampToValueAtTime(amp,t+.012);g.gain.exponentialRampToValueAtTime(.001,t+dur);o.connect(g);g.connect(this.master);this.track(o,g);o.start(t);o.stop(t+dur+.04);
  }
  track(node,g){this.active.push(node);node.onended=()=>{node.disconnect();g.disconnect();this.active=this.active.filter(n=>n!==node);};}
- drum(pad,time){
+ drum(pad,time,amp=1){
   const c=this.ctx,t=Math.max(time,c.currentTime);
-  if(pad==='kick'){const o=c.createOscillator(),g=c.createGain();o.frequency.setValueAtTime(145,t);o.frequency.exponentialRampToValueAtTime(45,t+.17);g.gain.setValueAtTime(.7,t);g.gain.exponentialRampToValueAtTime(.001,t+.22);o.connect(g);g.connect(this.master);this.track(o,g);o.start(t);o.stop(t+.25);return;}
-  const dur=pad==='hh'?.065:pad==='sn'?.15:.20;
+  const out=(node,g)=>{node.connect(g);g.connect(this.master);};
+  if(pad==='kick'||pad==='ht'||pad==='lt'||pad==='floor'){
+   // Kick and toms: a pitched body that drops quickly.
+   const [f0,f1,d,a]={kick:[145,45,.22,.7],ht:[260,180,.28,.45],lt:[200,135,.32,.45],floor:[140,90,.4,.5]}[pad];
+   const o=c.createOscillator(),g=c.createGain();o.frequency.setValueAtTime(f0,t);o.frequency.exponentialRampToValueAtTime(f1,t+d*.7);g.gain.setValueAtTime(a*amp,t);g.gain.exponentialRampToValueAtTime(.001,t+d);out(o,g);this.track(o,g);o.start(t);o.stop(t+d+.03);
+   if(pad!=='kick')return;
+  }
+  if(pad==='kick')return;
+  // Snare, hi-hat and cymbals: filtered noise of different lengths.
+  const [dur,type,fq,a]={hh:[.065,'highpass',5500,.22],sn:[.16,'highpass',1000,.4],crash:[1.2,'highpass',3500,.28],ride:[.7,'bandpass',6000,.2]}[pad]||[.2,'highpass',1000,.3];
   const buffer=c.createBuffer(1,Math.floor(c.sampleRate*dur),c.sampleRate);const x=buffer.getChannelData(0);for(let i=0;i<x.length;i++)x[i]=Math.random()*2-1;
-  const n=c.createBufferSource(),f=c.createBiquadFilter(),g=c.createGain();n.buffer=buffer;f.type='highpass';f.frequency.value=pad==='hh'?5500:1000;g.gain.setValueAtTime(pad==='hh'?.22:.4,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);n.connect(f);f.connect(g);g.connect(this.master);this.track(n,g);n.start(t);n.stop(t+dur+.01);
+  const n=c.createBufferSource(),f=c.createBiquadFilter(),g=c.createGain();n.buffer=buffer;f.type=type;f.frequency.value=fq;g.gain.setValueAtTime(a*amp,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);n.connect(f);f.connect(g);g.connect(this.master);this.track(n,g);n.start(t);n.stop(t+dur+.01);
+  if(pad==='ride'){const o=c.createOscillator(),og=c.createGain();o.frequency.value=3200;og.gain.setValueAtTime(.05*amp,t);og.gain.exponentialRampToValueAtTime(.001,t+.6);out(o,og);this.track(o,og);o.start(t);o.stop(t+.62);}
  }
+ // Runs fn at the audio time t (for lighting pads in step with the sound).
+ at(t,fn){const h=setTimeout(()=>{this.uiTimers=this.uiTimers.filter(x=>x!==h);fn();},Math.max(0,(t-this.ctx.currentTime)*1000));this.uiTimers.push(h);}
+
  // Held notes for the keyboard: sounds from press until release (decays to a steady level while held).
  async noteOn(midi,wave='triangle'){
   const c=await this.unlock(),t=c.currentTime;const o=c.createOscillator(),g=c.createGain();
@@ -62,7 +74,7 @@ export class StudioAudio{
   this.timer=setInterval(()=>{if(id!==this.generation)return;if(c.currentTime>=start+count*gap+.3){clearInterval(this.timer);this.timer=null;onFinish?.();}},25);
  }
  async playNotes(notes,arp=false,wave='triangle'){this.stop();const id=this.generation,c=await this.unlock();if(id!==this.generation)return;notes.forEach((n,i)=>this.tone(n,c.currentTime+.035+(arp?i*.32:0),arp?.29:.6,(wave==='square'?.12:.24)/Math.sqrt(arp?1:notes.length),wave));}
- async loopPattern({bpm=80,getType,getVariant,onBeat,onAbort}){
+ async loopPattern({bpm=80,getType,getVariant,onStep,onAbort}){
   this.stop();const id=this.generation,c=await this.unlock();if(id!==this.generation)return;
   let next=c.currentTime+.10,index=0;const step=30/bpm;
   const tick=()=>{
@@ -71,15 +83,24 @@ export class StudioAudio{
    if(next<c.currentTime-.05)next=c.currentTime+.03;
    while(next<c.currentTime+.10){const at=next,phase=index%8;
     // Changes are read for each scheduled step; the clock never restarts.
-    for(const e of rhythmPattern(getType(),getVariant()))if(e.step===phase)this.drum(e.pad,at);
+    const ev=rhythmPattern(getType(),getVariant()).filter(e=>e.step===phase);
+    for(const e of ev)this.drum(e.pad,at);
+    this.at(at,()=>{if(id===this.generation)onStep?.(phase,ev.map(e=>e.pad));});
     next+=step;index++;
    }
   };tick();if(id===this.generation)this.timer=setInterval(tick,25);
  }
- async playPattern({bpm=80,bars=2,type='all',variant='8beat',onFinish,onStart,onAbort,leadMs=170,finishPaddingMs=120}){
+ // Judging run: countIn quarter-note clicks, then `bars` bars. guide='click' plays only a soft beat click
+ // so the player hears their own hits; onStep lights the pads that should be hit.
+ async playPattern({bpm=80,bars=2,type='all',variant='8beat',onFinish,onStart,onAbort,onStep,onCount,countIn=4,guide='click',leadMs=170,finishPaddingMs=120}){
   this.stop();const id=this.generation,c=await this.unlock();if(id!==this.generation)return;
-  const step=30/bpm,start=c.currentTime+leadMs/1000;onStart?.(start);
-  for(let b=0;b<bars;b++)for(const e of rhythmPattern(type,variant))this.drum(e.pad,start+(b*8+e.step)*step);
+  const step=30/bpm,beat=step*2,start=c.currentTime+.25+countIn*beat+leadMs/1000;onStart?.(start);
+  for(let k=0;k<countIn;k++){const t=start-(countIn-k)*beat;this.tone(k===0?88:80,t,.05,.3,'triangle');this.at(t,()=>{if(id===this.generation)onCount?.(countIn-k);});}
+  for(let b=0;b<bars;b++)for(let i=0;i<8;i++){
+   const t=start+(b*8+i)*step,ev=rhythmPattern(type,variant).filter(e=>e.step===i);
+   if(guide==='pattern')for(const e of ev)this.drum(e.pad,t,.6);else if(i%2===0)this.tone(i===0?88:76,t,.04,.14,'triangle');
+   this.at(t,()=>{if(id===this.generation)onStep?.(b*8+i,ev.map(e=>e.pad));});
+  }
   const end=start+bars*8*step;
   this.timer=setInterval(()=>{
    if(id!==this.generation)return;

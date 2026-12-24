@@ -140,7 +140,7 @@ const metroDefaults={bpm:80,beats:4,sound:'click',menus:{},countIn:0,ramp:{every
 function metroPref(){if(!metroData[metroInstrument])metroData[metroInstrument]={...metroDefaults,menus:{},ramp:{...metroDefaults.ramp}};return metroData[metroInstrument];}
 function saveMetro(){write(K.metro,metroData);}
 function audioError(e){say(e?.message||'音声を再生できませんでした。');}
-function stopAudio(){audio.stop();drumPlayGen++;metroGen++;metroRunning=false;demoRunning=false;drumSession=null;}
+function stopAudio(){audio.stop();drumPlayGen++;metroGen++;metroRunning=false;demoRunning=false;drumSession=null;drumLive=null;}
 function resetQuiz(){clearTimeout(questionTimer);q=null;}
 let routing=false;
 async function navigate(target,focus=true,internal=false){
@@ -290,47 +290,78 @@ function staff(clef,pos,acc=0){
  for(let p=10;p<=pos;p+=2)l+='<line x1="194" x2="250" y1="'+(140-p*9)+'" y2="'+(140-p*9)+'"/>';
  return '<svg class="staff" viewBox="0 0 424 200" role="img" aria-label="'+(clef==='treble'?'ト音記号':'ヘ音記号')+'の音符'+(acc?(acc>0?'（シャープ）':'（フラット）'):'')+'"><g stroke="#182838" stroke-width="2">'+l+'</g><text x="30" y="139" font-size="86" fill="#182838">'+(clef==='treble'?'𝄞':'𝄢')+'</text>'+(acc?'<text x="186" y="'+(y+9)+'" font-size="30" fill="#182838">'+(acc>0?'♯':'♭')+'</text>':'')+'<ellipse cx="220" cy="'+y+'" rx="12" ry="7" transform="rotate(-15 220 '+y+')" fill="#172838"/><line x1="'+(pos<4?231:209)+'" x2="'+(pos<4?231:209)+'" y1="'+y+'" y2="'+(y+(pos<4?-37:37))+'" stroke="#182838" stroke-width="2.5"/></svg>';
 }
+// ---- Drums ---------------------------------------------------------------------------------
+// Portrait kit seen from the drummer's seat. Positions: centre x/y in % of the kit box, size in % of its width.
+const KIT=[['crash','クラッシュ',22,13,38,'cym'],['ride','ライド',79,15,40,'cym'],['ht','ハイタム',38,31,25,'tom'],['lt','ロータム',63,31,25,'tom'],['hh','ハイハット',16,47,31,'cym'],['sn','スネア',42,57,33,'snare'],['floor','フロアタム',80,53,35,'tom'],['kick','キック',50,83,46,'kick']];
+const DRUM_ROWS=[['hh','HH'],['sn','SN'],['kick','BD']];
+let drumLive=null;
+function flashPad(pad,cls,ms=170){const el=root.querySelector('[data-pad="'+pad+'"]');if(!el)return;el.classList.remove(cls);void el.offsetWidth;el.classList.add(cls);clearTimeout(el['_'+cls]);el['_'+cls]=setTimeout(()=>el.classList.remove(cls),ms);}
+function markStep(i){root.querySelectorAll('.seq [data-step]').forEach(c=>c.classList.toggle('now',+c.dataset.step===i%8));}
+function popLabel(pad,text,kind){const el=root.querySelector('[data-pad="'+pad+'"]');if(!el)return;const s=document.createElement('span');s.className='pop '+kind;s.textContent=text;el.appendChild(s);setTimeout(()=>s.remove(),650);}
+// Brings the status, pattern and the whole kit into view while playing.
+function showKit(){root.querySelector('#drumStatus')?.scrollIntoView({behavior:'smooth',block:'start'});}
 function drums(){
- const pads=[['crash','クラッシュ'],['ht','ハイタム'],['lt','ロータム'],['ride','ライド'],['hh','ハイハット'],['sn','スネア'],['floor','フロアタム'],['kick','キック']];
- root.innerHTML=heading('ドラム','8ビートを聴いて、叩いて、タイミングを確かめる。')+'<section class="panel"><div class="row">'+number('drumBpm','BPM',40,180,drumBpm)+select('drumType','練習パッド',[['all','全部'],['hh','ハイハットのみ'],['sn','スネアのみ'],['kick','キックのみ']],drumType)+select('drumVariant','パターン',[['8beat','8ビート'],['half','ハーフタイム']],drumVariant)+select('drumBars','小節',[[1,'1小節'],[2,'2小節']],drumBars)+'</div><div class="row" style="margin:12px 0"><button id="demo">'+(demoRunning?'■ お手本停止':'▶ お手本ループ')+'</button><button id="beginDrum" class="primary">'+(drumSession?'■ 中断':'叩いて判定')+'</button></div><p id="drumStatus" role="status">'+(drumSession?'開始音に合わせて叩く（終了までの入力のみ判定）':demoRunning?'お手本ループ中。練習パッドを変えても拍は継続します。':'パッドをタップすると音が鳴ります。')+'</p><div class="pads">'+pads.map(([id,label])=>'<button type="button" data-pad="'+id+'">'+label+'</button>').join('')+'</div><p class="hint">判定目安 ±110ms（テンポに応じて狭める）、良好 ±45ms。遅延補正 '+config.offset+'ms（'+OUTPUTS[config.output]+'）。</p>'+(config.calibrated[config.output]?'':'<p class="warning">遅延補正が未計測です。早い・遅いは目安としてご覧ください。<button id="toCal">計測する</button></p>')+'</section>'+(drumResult?drumResultHtml(drumResult):'');
+ const pattern=C.rhythmPattern(drumType,drumVariant),running=!!drumSession;
+ const seq='<div class="seq" aria-label="パターン"><span></span>'+[1,'&',2,'&',3,'&',4,'&'].map((n,i)=>'<span class="seq-head" data-step="'+i+'">'+n+'</span>').join('')+DRUM_ROWS.map(([pad,label])=>'<span class="seq-label">'+label+'</span>'+Array.from({length:8},(_,i)=>'<span data-step="'+i+'" class="seq-cell '+(pattern.some(e=>e.pad===pad&&e.step===i)?'on '+pad:'')+'"></span>').join('')).join('')+'</div>';
+ const kit='<div class="kit">'+KIT.map(([id,label,x,y,d,kind])=>'<button type="button" class="drum '+kind+(pattern.some(e=>e.pad===id)?' used':'')+'" data-pad="'+id+'" style="left:'+x+'%;top:'+y+'%;width:'+d+'%" aria-label="'+label+'"><span class="drum-label">'+label+'</span></button>').join('')+'</div>';
+ const status=running?(drumLive?.count?'<span class="count">'+drumLive.count+'</span>':'光ったパッドを叩いて！'):demoRunning?'お手本中：光ったパッドがその音です':'① お手本で聴いて見る → ② 「叩いて判定」';
+ const live=drumLive?'<div class="live"><span class="good">OK '+drumLive.good+'</span><span class="early">早い '+drumLive.early+'</span><span class="late">遅い '+drumLive.late+'</span><span class="extra">余分 '+drumLive.extra+'</span></div>':'';
+ root.innerHTML=heading('ドラム','お手本で光るパッドを覚えて、同じタイミングで叩く。')+'<section class="panel drum-panel">'
+  +'<div class="drum-controls"><div class="bpm-step"><button id="bpmDown" aria-label="BPMを5下げる">−</button><div><strong id="bpmVal">'+drumBpm+'</strong><small>BPM</small></div><button id="bpmUp" aria-label="BPMを5上げる">＋</button></div>'
+  +'<div class="row">'+select('drumVariant','パターン',[['8beat','8ビート'],['half','ハーフタイム']],drumVariant)+select('drumType','叩くパッド',[['all','全部'],['hh','ハイハット'],['sn','スネア'],['kick','キック']],drumType)+select('drumBars','長さ',[[1,'1小節'],[2,'2小節']],drumBars)+'</div></div>'
+  +'<div class="drum-actions"><button id="demo" class="big'+(demoRunning?' on':'')+'">'+(demoRunning?'■ お手本を止める':'▶ お手本')+'</button><button id="beginDrum" class="big primary'+(running?' on':'')+'">'+(running?'■ 中断':'🥁 叩いて判定')+'</button></div>'
+  +'<div class="drum-status" id="drumStatus" role="status">'+status+'</div>'+live+seq+kit
+  +'<p class="hint">「叩いて判定」は4カウントのあと始まります。カウント中はクリックだけ鳴り、光るパッドが叩くタイミングです。±45ms以内がOK。遅延補正 '+config.offset+'ms（'+OUTPUTS[config.output]+'）。</p>'+(config.calibrated[config.output]?'':'<p class="warning">遅延補正が未計測です。早い・遅いは目安です。<button id="toCal">計測する</button></p>')+'</section>'+(drumResult?drumResultHtml(drumResult):'');
  click('toCal',()=>navigate('calibrate'));
- function abortDrum(gen){if(gen!==drumPlayGen||screen!=='drums')return;stopAudio();render();say('音声が停止したため、判定を中断しました。');}
+ const onStep=(i,pads)=>{if(screen!=='drums')return;markStep(i);for(const p of pads)flashPad(p,'cue',Math.min(260,15000/drumBpm));};
+ function abortDrum(gen){if(gen!==drumPlayGen||screen!=='drums')return;stopAudio();drumLive=null;render();say('音声が停止したため、判定を中断しました。');}
  function startDemo(){
-  stopAudio();const gen=++drumPlayGen;demoRunning=true;render();
-  audio.loopPattern({bpm:drumBpm,getType:()=>drumType,getVariant:()=>drumVariant,onAbort:()=>abortDrum(gen)}).catch(e=>{if(gen!==drumPlayGen||screen!=='drums')return;stopAudio();render();audioError(e);});
+  stopAudio();drumLive=null;const gen=++drumPlayGen;demoRunning=true;render();showKit();
+  audio.loopPattern({bpm:drumBpm,getType:()=>drumType,getVariant:()=>drumVariant,onStep,onAbort:()=>abortDrum(gen)}).catch(e=>{if(gen!==drumPlayGen||screen!=='drums')return;stopAudio();render();audioError(e);});
  }
- if(drumSession)for(const id of ['drumBpm','drumType','drumVariant','drumBars','demo'])document.querySelector('#'+id).disabled=true;
- change('drumBpm',v=>{if(drumSession)return;drumBpm=clamp(v,40,180,drumBpm);drumResult=null;if(demoRunning)startDemo();else render();});
+ for(const id of ['drumVariant','drumType','drumBars','bpmDown','bpmUp','demo'])if(running)document.querySelector('#'+id).disabled=true;
+ const setBpm=v=>{if(drumSession)return;drumBpm=clamp(v,40,180,drumBpm);drumResult=null;if(demoRunning)startDemo();else render();};
+ click('bpmDown',()=>setBpm(drumBpm-5));click('bpmUp',()=>setBpm(drumBpm+5));
  change('drumType',v=>{if(drumSession)return;drumType=v;drumResult=null;render();});
  change('drumVariant',v=>{if(drumSession)return;drumVariant=v;drumResult=null;render();});
  change('drumBars',v=>{if(drumSession)return;drumBars=+v;drumResult=null;render();});
  click('demo',()=>{if(demoRunning){stopAudio();render();}else startDemo();});
  click('beginDrum',()=>{
-  if(drumSession){stopAudio();render();return;}
+  if(drumSession){stopAudio();drumLive=null;render();return;}
   stopAudio();let gen=++drumPlayGen;drumResult=null;
-  const bpm=drumBpm,bars=drumBars,type=drumType,variant=drumVariant,offset=config.offset;
-  const session={start:null,hits:[],duration:bars*8*30000/bpm};drumSession=session;render();
+  const bpm=drumBpm,bars=drumBars,type=drumType,variant=drumVariant,offset=config.offset,tol=Math.min(110,Math.floor(15000/bpm));
+  const exp=C.expectedHits(bpm,bars,type,variant);
+  const session={start:null,hits:[],duration:bars*8*30000/bpm,exp,used:new Set(),tol};drumSession=session;drumLive={count:4,good:0,early:0,late:0,extra:0};render();showKit();
   const live=()=>gen===drumPlayGen&&screen==='drums'&&drumSession===session;
-  audio.playPattern({bpm,bars,type,variant,...C.rhythmWindow(offset),onStart:t=>{if(live())session.start=t;},
+  audio.playPattern({bpm,bars,type,variant,countIn:4,...C.rhythmWindow(offset),onStart:t=>{if(live())session.start=t;},
+    onCount:n=>{if(!live())return;drumLive.count=n;const s=root.querySelector('#drumStatus');if(s)s.innerHTML='<span class="count">'+n+'</span>';},
+    onStep:(i,pads)=>{if(!live())return;if(i===0){drumLive.count=0;const s=root.querySelector('#drumStatus');if(s)s.textContent='光ったパッドを叩いて！';}onStep(i,pads);},
     onAbort:()=>abortDrum(gen),onFinish:()=>{
       if(!live())return;
-      const exp=C.expectedHits(bpm,bars,type,variant);drumResult=C.scoreHits(exp,session.hits,offset,Math.min(110,Math.floor(15000/bpm)));
-      const st=k=>drumResult.rows.filter(x=>x.status===k).length;queueOutcome({id:uuid(),date:C.dayKey(Date.now()),domain:'drums',ms:0,correct:drumResult.good,count:exp.length,bpm,good:drumResult.good,early:st('early'),late:st('late'),miss:st('miss'),extras:drumResult.extras,output:config.output});drumSession=null;render();
+      drumResult=C.scoreHits(exp,session.hits,offset,tol);
+      const st=k=>drumResult.rows.filter(x=>x.status===k).length;queueOutcome({id:uuid(),date:C.dayKey(Date.now()),domain:'drums',ms:0,correct:drumResult.good,count:exp.length,bpm,good:drumResult.good,early:st('early'),late:st('late'),miss:st('miss'),extras:drumResult.extras,output:config.output});drumSession=null;drumLive=null;render();
+      root.querySelector('.drum-result')?.scrollIntoView({behavior:'smooth',block:'start'});
     }
-  }).catch(e=>{if(!live())return;stopAudio();render();audioError(e);});
+  }).catch(e=>{if(!live())return;stopAudio();drumLive=null;render();audioError(e);});
  });
  root.querySelectorAll('[data-pad]').forEach(b=>{
   const tap=()=>{
-   const pad=b.dataset.pad,session=drumSession,gen=drumPlayGen;
+   const pad=b.dataset.pad,session=drumSession,gen=drumPlayGen;flashPad(pad,'hit',140);
    if(session){if(session.start===null||!audio.ctx||audio.ctx.state!=='running')return;const time=(audio.ctx.currentTime-session.start)*1000;
-     audio.drum(pad,audio.ctx.currentTime);if(C.hitInWindow(time,session.duration,config.offset))session.hits.push({pad,time});return;}
+     audio.drum(pad,audio.ctx.currentTime);
+     if(C.hitInWindow(time,session.duration,config.offset)){session.hits.push({pad,time});const j=C.liveJudge(session.exp,session.used,pad,time,config.offset,session.tol);
+      drumLive[j.status==='extra'?'extra':j.status]++;popLabel(pad,{good:'OK!',early:'早い',late:'遅い',extra:'余分'}[j.status],j.status);
+      const l=root.querySelector('.live');if(l)l.innerHTML='<span class="good">OK '+drumLive.good+'</span><span class="early">早い '+drumLive.early+'</span><span class="late">遅い '+drumLive.late+'</span><span class="extra">余分 '+drumLive.extra+'</span>';}
+     return;}
    audio.unlock().then(c=>{if(screen==='drums'&&gen===drumPlayGen&&c.state==='running')audio.drum(pad,c.currentTime);}).catch(e=>{if(screen==='drums'&&gen===drumPlayGen)audioError(e);});
   };
-  b.addEventListener('pointerdown',e=>{e.preventDefault();tap();});b.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();if(!e.repeat)tap();}});
+  b.addEventListener('pointerdown',e=>{e.preventDefault();tap();});b.addEventListener('contextmenu',e=>e.preventDefault());b.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();if(!e.repeat)tap();}});
  });
 }
-function drumResultHtml(r){const early=r.rows.filter(x=>x.status==='early').length,late=r.rows.filter(x=>x.status==='late').length,miss=r.rows.filter(x=>x.status==='miss').length;
- return '<section class="panel"><h2>判定結果</h2><div class="row"><span class="tag">良好 '+r.good+'</span><span class="tag">早い '+early+'</span><span class="tag">遅い '+late+'</span><span class="tag">抜け '+miss+'</span><span class="tag">余分 '+r.extras+'</span></div><p>'+ (miss?'まずBPMを10下げ、一種類のパッドから。':early>late?'早くなりがちです。クリックを聴いてから叩きましょう。':late>early?'遅れがちです。BPMを下げて確認しましょう。':'良い調子です。もう一度練習しましょう。')+'</p><div class="sheet"><table><thead><tr><th>時刻</th><th>パッド</th><th>結果</th></tr></thead><tbody>'+r.rows.map(x=>'<tr><td>'+Math.round(x.time)+'ms</td><td>'+({hh:'HH',sn:'SN',kick:'KICK'})[x.pad]+'</td><td>'+(x.error===null?'抜け':(x.error>0?'+':'')+Math.round(x.error)+'ms')+'</td></tr>').join('')+'</tbody></table></div></section>';
+function drumResultHtml(r){const n=k=>r.rows.filter(x=>x.status===k).length,early=n('early'),late=n('late'),miss=n('miss'),total=r.rows.length,pct=total?Math.round(r.good/total*100):0;
+ const label={hh:'HH',sn:'SN',kick:'BD'},bars=r.rows.length?r.rows:[];
+ return '<section class="panel drum-result"><h2>判定結果</h2><div class="result-stats"><div class="stat"><span>OK</span><strong>'+r.good+' / '+total+'</strong></div><div class="stat"><span>OK率</span><strong>'+pct+'%</strong></div></div><div class="live big-live"><span class="good">OK '+r.good+'</span><span class="early">早い '+early+'</span><span class="late">遅い '+late+'</span><span class="miss">抜け '+miss+'</span><span class="extra">余分 '+r.extras+'</span></div><p class="advice">'+(miss>total/3?'抜けが多めです。BPMを10下げるか、「叩くパッド」を1つにしてみましょう。':early>late+1?'早くなりがちです。クリックをよく聴いてから叩きましょう。':late>early+1?'遅れがちです。光るより少し前に手を準備しましょう。':pct>=80?'ばっちりです！BPMを5上げてみましょう。':'いい調子です。もう一度！')+'</p>'
+ +'<div class="timeline">'+bars.map(x=>'<div class="tl '+x.status+'" title="'+label[x.pad]+'"><b>'+label[x.pad]+'</b><i>'+(x.error===null?'抜け':(x.error>0?'+':'')+Math.round(x.error))+'</i></div>').join('')+'</div><p class="hint">数字はずれ（ms）。＋は遅い、−は早い。</p></section>';
 }
 function domainName(v){if(typeof v!=='string')return '不明な記録';const [d,a,b]=v.split('/');return d==='metro'?'メトロノーム / '+(names[a]||a)+' / '+(b||''):(names[d]||d);}
 function review(){
