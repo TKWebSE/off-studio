@@ -162,8 +162,8 @@ window.addEventListener('storage',e=>{if(e.key===K.active)pendingInfo();});
 function mascot(path,cls='mascot'){return config.mascot?'<img class="'+cls+'" src="assets/hoshiguga/'+path+'.png" alt="">':'';}
 // Slim title bar for every screen except home (the large banner with the character is home only).
 // desc and art are kept in the signature for callers but no longer shown.
-function heading(title,desc,domain=screen,practice=PRAC.includes(screen),art='menus/'+(menus[domain]||'metronome')){
- return '<section class="topbar"><h1>'+mascot(art,'bar-mascot')+'<span>'+title+'</span></h1>'+(practice?'<div class="topbar-actions"><button id="toggleTimer" class="chip"><span class="dot">●</span> <span class="timer" id="timerText">0:00</span></button><button id="finishPractice">練習を終える</button></div>':'')+'</section>';
+function heading(title,desc,domain=screen,practice=PRAC.includes(screen),art='menus/'+(menus[domain]||'metronome'),extra=''){
+ return '<section class="topbar">'+(LAND.includes(screen)?'<button id="backHome" class="icon" aria-label="ホームへ">⌂</button>':'')+'<h1>'+mascot(art,'bar-mascot')+'<span>'+title+'</span></h1>'+extra+(practice?'<div class="topbar-actions"><button id="toggleTimer" class="chip"><span class="dot">●</span> <span class="timer" id="timerText">0:00</span></button><button id="finishPractice">練習を終える</button></div>':'')+'</section>';
 }
 async function finishPractice(){
  const from=screen,domain=activeLabel();if(active&&!await stopTimer())return;
@@ -181,10 +181,20 @@ function change(id,fn){bind(id,'change',e=>fn(e.target.value));}
 function click(id,fn){bind(id,'click',fn);}
 function clamp(n,min,max,fallback){return Number.isFinite(+n)&&String(n).trim()!==''?Math.max(min,Math.min(max,Math.round(+n))):fallback;}
 function weekData(){return C.totals(records());}
+// Instrument screens are landscape screens. In portrait the whole page is turned 90°
+// (turn the phone to the right to read it); in landscape it shows as is.
+const LAND=['piano','guitar','drums'];
+function setStage(){
+ const land=LAND.includes(screen),turned=land&&portrait.matches,b=document.body,d=document.documentElement.style;
+ b.classList.toggle('stage',land);b.classList.toggle('stage-turned',turned);
+ d.setProperty('--W',(turned?innerHeight:innerWidth)+'px');d.setProperty('--H',(turned?innerWidth:innerHeight)+'px');
+}
+addEventListener('resize',setStage);
 function render(){
+ setStage();
  document.querySelectorAll('[data-nav]').forEach(b=>{const target=PRAC.includes(screen)&&screen!=='metro'?'home':screen;b.classList.toggle('on',b.dataset.nav===target);b.setAttribute('aria-current',b.dataset.nav===target?'page':'false');});
  if(screen==='home')home();else if(screen==='metro')metro();else if(screen==='piano')piano();else if(screen==='guitar')guitar();else if(screen==='sight'||screen==='ear')quiz();else if(screen==='drums')drums();else if(screen==='review')review();else if(screen==='dictionary')dictionary();else if(screen==='result')result();else if(screen==='calibrate')calibrate();else settings();
- root.insertAdjacentHTML('afterbegin','<aside class="panel warning" id="pendingRecord" hidden><div class="row spread"><span></span><button id="recoverRecord">最後の保存まで復元</button></div></aside>');root.insertAdjacentHTML('afterbegin','<aside class="panel warning" id="pendingOutcomes" hidden><div class="row spread"><span></span><button id="retryOutcomes">再保存</button></div></aside>');click('retryOutcomes',()=>flushOutcome());pendingOutcomes();click('recoverRecord',()=>recover());click('toggleTimer',()=>{if(active){userPaused=true;void stopTimer();}else{userPaused=false;idlePaused=false;void startTimer();}});click('finishPractice',()=>finishPractice());updateTimer();pendingInfo();saveState();
+ root.insertAdjacentHTML('afterbegin','<aside class="panel warning" id="pendingRecord" hidden><div class="row spread"><span></span><button id="recoverRecord">最後の保存まで復元</button></div></aside>');root.insertAdjacentHTML('afterbegin','<aside class="panel warning" id="pendingOutcomes" hidden><div class="row spread"><span></span><button id="retryOutcomes">再保存</button></div></aside>');click('retryOutcomes',()=>flushOutcome());pendingOutcomes();click('recoverRecord',()=>recover());click('backHome',()=>navigate('home'));click('toggleTimer',()=>{if(active){userPaused=true;void stopTimer();}else{userPaused=false;idlePaused=false;void startTimer();}});click('finishPractice',()=>finishPractice());updateTimer();pendingInfo();saveState();
 }
 function resumeDetail(s){return s==='metro'?names[metroInstrument]+'・'+metroMenu+'・'+metroPref().bpm+' BPM':s==='piano'?C.NOTES[pianoRoot]+C.CHORD_LABEL[pianoChord]+(pianoArp?'・アルペジオ':''):s==='guitar'?C.NOTES[guitarRoot]+'・'+guitarShape+'型':s==='sight'?({treble:'ト音',bass:'ヘ音',mix:'まぜる'})[quizClef]:s==='drums'?drumBpm+' BPM':'';}
 function home(){
@@ -242,9 +252,9 @@ function bindKeys(){root.querySelectorAll('[data-midi]').forEach(b=>{
  b.addEventListener('contextmenu',e=>e.preventDefault());
 });}
 function piano(){
- const top=heading('ピアノ','')+modeTabs(pianoMode);if(pianoMode==='quiz'){pianoQuiz(top);return;}
+ const top=heading('ピアノ','',undefined,undefined,undefined,modeTabs(pianoMode));if(pianoMode==='quiz'){pianoQuiz(top);return;}
  const notes=C.chordMidi(pianoRoot,pianoChord,pianoArp);
- root.innerHTML=top+'<section class="panel"><div class="row">'+rootSelect('root',pianoRoot)+typeSelect('chord',pianoChord)+select('tone','音色',Object.entries(PIANO_TONES),pianoTone)+'</div><h2 style="margin-top:14px">'+C.NOTES[pianoRoot]+C.CHORD_LABEL[pianoChord]+'</h2><div class="row"><button id="harmony" class="'+(!pianoArp?'on':'')+'">和音</button><button id="arp" class="'+(pianoArp?'on':'')+'">アルペジオ</button><button class="primary" id="playChord">▶ お手本</button><button id="keysDir">'+(pianoVertical?'鍵盤：縦':'鍵盤：横')+'</button></div>'+pianoKeys(notes,pianoArp,48,pianoVertical&&portrait.matches,3)+'<p class="hint">構成音：'+notes.map(keyName).join(' → ')+'</p></section>';
+ root.innerHTML=top+'<section class="land-panel" style="--chrome:150px"><div class="land-controls">'+rootSelect('root',pianoRoot)+typeSelect('chord',pianoChord)+select('tone','音色',Object.entries(PIANO_TONES),pianoTone)+'<div class="chordname"><b>'+C.NOTES[pianoRoot]+C.CHORD_LABEL[pianoChord]+'</b><small>'+notes.map(keyName).join('・')+'</small></div><button id="harmony" class="'+(!pianoArp?'on':'')+'">和音</button><button id="arp" class="'+(pianoArp?'on':'')+'">アルペジオ</button><button class="primary" id="playChord">▶ お手本</button></div>'+pianoKeys(notes,pianoArp,48,false,3)+'</section>';
  change('root',v=>{pianoRoot=+v;render();});change('chord',v=>{pianoChord=v;render();});click('harmony',()=>{pianoArp=false;render();});click('arp',()=>{pianoArp=true;render();});click('playChord',()=>audio.playNotes(notes,pianoArp,pianoTone).catch(audioError));change('tone',v=>{if(!Object.hasOwn(PIANO_TONES,v))return;pianoTone=v;render();audio.playNotes([60],false,v).catch(()=>{});});click('keysDir',()=>{pianoVertical=!pianoVertical;render();});bindModeTabs(v=>pianoMode=v);bindKeys();
 }
 function fretCell(f,stringNo,fret){return '<button type="button" class="fret" data-string="'+stringNo+'" data-fret="'+fret+'" data-midi="'+f.midi+'" data-wave="'+guitarTone+'" aria-label="'+C.note(f.midi)+'、'+stringNo+'弦'+fret+'フレット"><i class="'+(!f.degree?'empty':f.active?'active':'')+' '+(f.degree==='R'?'root':['♭3','5'].includes(f.degree)?'chord':'')+'">'+(f.degree?(guitarDegrees?f.degree:C.note(f.midi)):'')+'</i></button>';}
@@ -265,9 +275,9 @@ function fretboard(rootPc,shape,degrees,blank=false){
 }
 function bindGuitarTone(){change('gtone',v=>{if(!Object.hasOwn(GUITAR_TONES,v))return;guitarTone=v;render();audio.noteOn(52,v).then(h=>setTimeout(()=>audio.noteOff(h),700)).catch(()=>{});});}
 function guitar(){
- const top=heading('ギター','')+modeTabs(guitarMode);if(guitarMode==='quiz'){guitarQuiz(top);return;}
+ const top=heading('ギター','',undefined,undefined,undefined,modeTabs(guitarMode));if(guitarMode==='quiz'){guitarQuiz(top);return;}
  const [a,b]=C.shapeRange(guitarRoot,guitarShape);
- root.innerHTML=top+'<section class="panel"><div class="row">'+rootSelect('root',guitarRoot)+select('gtone','音色',Object.entries(GUITAR_TONES),guitarTone)+'<button id="rootDown">−半音</button><button id="rootUp">＋半音</button></div><p class="hint">CAGED：'+guitarShape+' 型の目安 '+a+'〜'+b+'フレット</p><div class="row">'+C.SHAPES.map(x=>'<button data-shape="'+x+'" class="'+(x===guitarShape?'on':'')+'">'+x+'</button>').join('')+'<button id="degree">'+(guitarDegrees?'度数を表示中':'音名を表示中')+'</button><button id="lefty" class="'+(config.lefty?'on':'')+'">左利き表示</button><button id="boardDir">'+(guitarVertical?'指板：縦':'指板：横')+'</button></div>'+(guitarVertical&&portrait.matches?fretboardVertical(guitarRoot,guitarShape):fretboard(guitarRoot,guitarShape,guitarDegrees))+'<p class="hint">金＝ルート、緑＝♭3・5、青＝4・♭7。選択ポジションを強調。横にスクロールできます。</p></section>';
+ root.innerHTML=top+'<section class="land-panel guitar-panel" style="--chrome:205px"><div class="land-controls">'+rootSelect('root',guitarRoot)+'<button id="rootDown">−半音</button><button id="rootUp">＋半音</button><span class="caged">CAGED'+C.SHAPES.map(x=>'<button data-shape="'+x+'" class="'+(x===guitarShape?'on':'')+'">'+x+'</button>').join('')+'<small>'+a+'〜'+b+'f</small></span><button id="degree">'+(guitarDegrees?'度数':'音名')+'</button><button id="lefty" class="'+(config.lefty?'on':'')+'">左利き</button>'+select('gtone','音色',Object.entries(GUITAR_TONES),guitarTone)+'</div>'+fretboard(guitarRoot,guitarShape,guitarDegrees)+'<p class="legend"><i class="root"></i>ルート <i class="chord"></i>♭3・5 <i class="active"></i>4・♭7</p></section>';
  change('root',v=>{guitarRoot=+v;render();});click('rootDown',()=>{guitarRoot=C.mod(guitarRoot-1);render();});click('rootUp',()=>{guitarRoot=C.mod(guitarRoot+1);render();});click('degree',()=>{guitarDegrees=!guitarDegrees;render();});click('lefty',()=>{config.lefty=!config.lefty;write(K.settings,config);render();});click('boardDir',()=>{guitarVertical=!guitarVertical;render();});bindModeTabs(v=>guitarMode=v);bindGuitarTone();bindKeys();root.querySelectorAll('[data-shape]').forEach(b=>b.onclick=()=>{guitarShape=b.dataset.shape;render();});
 }
 // ---- Piano / guitar quiz modes ---------------------------------------------------------------
@@ -291,10 +301,10 @@ function pianoQuiz(top){
  if(!pq||pq.kind!==pianoQuizType)pq={kind:pianoQuizType,total:0,correct:0,wrong:[],target:null,sel:new Set(),answered:false,finished:false};
  if(!pq.target&&!pq.finished)nextPianoQ();
  const t=pq.target,label=t&&t.kind==='chord'?C.NOTES[t.root]+C.CHORD_LABEL[t.type]:'';
- const controls='<div class="row">'+select('pqType','出題',[['note','単音'],['chord','コード']],pianoQuizType)+select('tone','音色',Object.entries(PIANO_TONES),pianoTone)+'<button id="keysDir">'+(pianoVertical?'鍵盤：縦':'鍵盤：横')+'</button></div>';
- root.innerHTML=top+'<section class="panel">'+controls+(pq.finished?quizDone(pq,'pqAgain','pqLearn'):quizHeader(pq,t.kind==='note'?'「'+ESC(keyName(t.pc))+'」を押して':ESC(label)+' の音を全部押して')
-  +(t.kind==='chord'?'<div class="row"><button id="pqCheck" class="primary">答え合わせ</button><button id="pqClear">選び直す</button></div>':'')
-  +'<p id="pqMsg" class="quiz-msg" role="status"></p><button id="pqNext" class="primary big wide" hidden>次へ</button>'+pianoKeys([],false,48,pianoVertical&&portrait.matches,3))+'</section>';
+ const controls=select('pqType','出題',[['note','単音'],['chord','コード']],pianoQuizType)+select('tone','音色',Object.entries(PIANO_TONES),pianoTone);
+ root.innerHTML=top+'<section class="land-panel" style="--chrome:150px">'+(pq.finished?'<div class="land-controls">'+controls+'</div>'+quizDone(pq,'pqAgain','pqLearn'):'<div class="land-controls">'+controls+quizHeader(pq,t.kind==='note'?'「'+ESC(keyName(t.pc))+'」を押して':ESC(label)+' の音を全部押して')
+  +(t.kind==='chord'?'<button id="pqCheck" class="primary">答え合わせ</button><button id="pqClear">選び直す</button>':'')
+  +'<p id="pqMsg" class="quiz-msg" role="status"></p><button id="pqNext" class="primary" hidden>次へ ▶</button></div>'+pianoKeys([],false,48,false,3))+'</section>';
  bindModeTabs(v=>pianoMode=v);
  change('pqType',v=>{pianoQuizType=v==='chord'?'chord':'note';pq=null;render();});
  change('tone',v=>{if(!Object.hasOwn(PIANO_TONES,v))return;pianoTone=v;render();});
@@ -322,8 +332,8 @@ function nextGuitarQ(){gq.target={string:Math.floor(Math.random()*6),pc:Math.flo
 function guitarQuiz(top){
  if(!gq)gq={total:0,correct:0,wrong:[],target:null,answered:false,finished:false};
  if(!gq.target&&!gq.finished)nextGuitarQ();
- const t=gq.target,controls='<div class="row">'+select('gtone','音色',Object.entries(GUITAR_TONES),guitarTone)+'<button id="lefty" class="'+(config.lefty?'on':'')+'">左利き表示</button><button id="boardDir">'+(guitarVertical?'指板：縦':'指板：横')+'</button></div>';
- root.innerHTML=top+'<section class="panel">'+controls+(gq.finished?quizDone(gq,'gqAgain','gqLearn'):quizHeader(gq,(t.string+1)+'弦の「'+ESC(keyName(t.pc))+'」を押さえて')+'<p class="hint">光っている弦のどこかを押します（何か所あっても正解）。</p><p id="gqMsg" class="quiz-msg" role="status"></p><button id="gqNext" class="primary big wide" hidden>次へ</button>'+(guitarVertical&&portrait.matches?fretboardVertical(guitarRoot,guitarShape,true):fretboard(guitarRoot,guitarShape,guitarDegrees,true)))+'</section>';
+ const t=gq.target,controls=select('gtone','音色',Object.entries(GUITAR_TONES),guitarTone)+'<button id="lefty" class="'+(config.lefty?'on':'')+'">左利き</button>';
+ root.innerHTML=top+'<section class="land-panel guitar-panel" style="--chrome:150px">'+(gq.finished?'<div class="land-controls">'+controls+'</div>'+quizDone(gq,'gqAgain','gqLearn'):'<div class="land-controls">'+quizHeader(gq,(t.string+1)+'弦の「'+ESC(keyName(t.pc))+'」を押さえて')+'<p id="gqMsg" class="quiz-msg" role="status">光っている弦のどこかを押します</p><button id="gqNext" class="primary" hidden>次へ ▶</button>'+controls+'</div>'+fretboard(guitarRoot,guitarShape,guitarDegrees,true))+'</section>';
  bindModeTabs(v=>guitarMode=v);bindGuitarTone();
  click('lefty',()=>{config.lefty=!config.lefty;write(K.settings,config);render();});click('boardDir',()=>{guitarVertical=!guitarVertical;render();});
  click('gqAgain',()=>{gq=null;render();});click('gqLearn',()=>{guitarMode='learn';gq=null;render();});
@@ -387,10 +397,10 @@ function flashPad(pad,cls,ms=170){const el=root.querySelector('[data-pad="'+pad+
 function markStep(i){root.querySelectorAll('.seq [data-step]').forEach(c=>c.classList.toggle('now',+c.dataset.step===i%8));}
 function popLabel(pad,text,kind){const el=root.querySelector('[data-pad="'+pad+'"]');if(!el)return;const s=document.createElement('span');s.className='pop '+kind;s.textContent=text;el.appendChild(s);setTimeout(()=>s.remove(),650);}
 // Brings the status, pattern and the whole kit into view while playing.
-function showKit(){root.querySelector('#drumStatus')?.scrollIntoView({behavior:'smooth',block:'start'});}
+function showKit(){}
 function drums(){
  const pattern=C.rhythmPattern(drumType,drumVariant),running=!!drumSession;
- const turned=portrait.matches,steps=[1,'&',2,'&',3,'&',4,'&'],has=(pad,i)=>pattern.some(e=>e.pad===pad&&e.step===i);
+ const turned=false,steps=[1,'&',2,'&',3,'&',4,'&'],has=(pad,i)=>pattern.some(e=>e.pad===pad&&e.step===i);
  const cell=(pad,i)=>'<span data-step="'+i+'" class="seq-cell '+(has(pad,i)?'on '+pad:'')+'"></span>';
  // Turned pattern: steps run bottom→top, HH/SN/BD left→right (reads normally with the phone turned right).
  const seq=turned?'<div class="seq turned" aria-label="パターン">'+[7,6,5,4,3,2,1,0].map(i=>'<span class="seq-head" data-step="'+i+'"><b>'+steps[i]+'</b></span>'+DRUM_ROWS.map(([pad])=>cell(pad,i)).join('')).join('')+'<span></span>'+DRUM_ROWS.map(([,label])=>'<span class="seq-label"><b>'+label+'</b></span>').join('')+'</div>'
@@ -398,12 +408,12 @@ function drums(){
  const kit='<div class="kit'+(turned?' turned':' upright')+'">'+KIT.map(([id,label,x,y,d,kind])=>'<button type="button" class="drum '+kind+(pattern.some(e=>e.pad===id)?' used':'')+(id==='kick'&&config.mascot?' has-art':'')+'" data-pad="'+id+'" style="'+(turned?'left:'+y+'%;top:'+(100-x)+'%;width:'+d+'%':'left:'+x+'%;top:'+y+'%;width:'+(d*.75)+'%')+'" aria-label="'+label+'">'+(id==='kick'&&config.mascot?mascot('menus/drums','kick-art'):'')+'<span class="drum-label">'+label+'</span></button>').join('')+'</div>';
  const status=running?(drumLive?.count?'<span class="count">'+drumLive.count+'</span>':'光ったパッドを叩いて！'):demoRunning?'お手本中：光ったパッドがその音です':'① お手本で聴いて見る → ② 「叩いて判定」';
  const live=drumLive?'<div class="live"><span class="good">OK '+drumLive.good+'</span><span class="early">早い '+drumLive.early+'</span><span class="late">遅い '+drumLive.late+'</span><span class="extra">余分 '+drumLive.extra+'</span></div>':'';
- root.innerHTML=heading('ドラム','お手本で光るパッドを覚えて、同じタイミングで叩く。')+'<section class="panel drum-panel">'
+ root.innerHTML=heading('ドラム','お手本で光るパッドを覚えて、同じタイミングで叩く。')+'<section class="land-panel drum-land"><div class="drum-side">'
   +'<div class="drum-controls"><div class="bpm-step"><button id="bpmDown" aria-label="BPMを5下げる">−</button><div><strong id="bpmVal">'+drumBpm+'</strong><small>BPM</small></div><button id="bpmUp" aria-label="BPMを5上げる">＋</button></div>'
   +'<div class="row">'+select('drumVariant','パターン',[['8beat','8ビート'],['half','ハーフタイム']],drumVariant)+select('drumType','叩くパッド',[['all','全部'],['hh','ハイハット'],['sn','スネア'],['kick','キック']],drumType)+select('drumBars','長さ',[[1,'1小節'],[2,'2小節']],drumBars)+'</div></div>'
   +'<div class="drum-actions"><button id="demo" class="big'+(demoRunning?' on':'')+'">'+(demoRunning?'■ お手本を止める':'▶ お手本')+'</button><button id="beginDrum" class="big primary'+(running?' on':'')+'">'+(running?'■ 中断':'🥁 叩いて判定')+'</button></div>'
-  +'<div class="drum-status" id="drumStatus" role="status">'+status+'</div>'+live+seq+kit
-  +'<p class="hint">「叩いて判定」は4カウントのあと始まります。カウント中はクリックだけ鳴り、光るパッドが叩くタイミングです。±45ms以内がOK。遅延補正 '+config.offset+'ms（'+OUTPUTS[config.output]+'）。</p>'+(config.calibrated[config.output]?'':'<p class="warning">遅延補正が未計測です。早い・遅いは目安です。<button id="toCal">計測する</button></p>')+'</section>'+(drumResult?drumResultHtml(drumResult):'');
+  +'<div class="drum-status" id="drumStatus" role="status">'+status+'</div>'+live+seq
+  +'<p class="hint">4カウントのあと、光るパッドを叩きます。±45ms以内がOK。遅延補正 '+config.offset+'ms</p>'+(config.calibrated[config.output]?'':'<p class="warning">遅延補正が未計測（早い・遅いは目安）<button id="toCal">計測する</button></p>')+'</div>'+kit+'</section>'+(drumResult?drumResultHtml(drumResult):'');
  click('toCal',()=>navigate('calibrate'));
  const onStep=(i,pads)=>{if(screen!=='drums')return;markStep(i);for(const p of pads)flashPad(p,'cue',Math.min(260,15000/drumBpm));};
  function abortDrum(gen){if(gen!==drumPlayGen||screen!=='drums')return;stopAudio();drumLive=null;render();say('音声が停止したため、判定を中断しました。');}

@@ -155,3 +155,47 @@
 
 .keys{--w:15;min-width:max(450px,calc(var(--w) * 30px))}
 .keys:not(.vertical) .pkey.black{width:calc(100% / var(--w) * .82)}
+/* ---- Landscape stage for piano / guitar / drums ---- */
+body.stage .nav{display:none}
+body.stage main{max-width:none;margin:0;padding:6px 12px 8px;box-sizing:border-box;width:var(--W);height:var(--H);overflow:auto;overscroll-behavior:contain}
+body.stage-turned main{position:fixed;left:0;top:100%;transform-origin:0 0;transform:rotate(-90deg);z-index:4;background:radial-gradient(ellipse at 18% 2%,#203e4a 0%,transparent 38%),#101a27}
+body.stage-turned #toast{bottom:auto;top:50%;left:50%;transform:translate(-50%,-50%) rotate(-90deg)}
+body.stage .topbar{flex-wrap:nowrap;padding:0 0 6px;gap:8px}
+body.stage .topbar h1{font-size:1.1rem;white-space:nowrap}
+body.stage .topbar .bar-mascot{width:34px;height:34px}
+body.stage .topbar .seg{margin:0;padding:3px;width:auto;display:inline-grid;grid-template-columns:auto auto}
+body.stage .topbar .seg button{min-height:38px;padding:0 14px}
+body.stage .topbar-actions{margin-left:auto}
+body.stage .topbar-actions button{min-height:40px}
+body.stage #backHome{min-height:40px;min-width:40px}
+.land-panel{display:flex;flex-direction:column;gap:6px}
+.land-controls{display:flex;flex-wrap:wrap;align-items:flex-end;gap:6px 8px}
+.land-controls .field span{font-size:.7rem}
+.land-controls select,.land-controls button{min-height:40px}
+.land-controls .quiz-q{margin:0}.land-controls .quiz-q h2{font-size:1.15rem;margin:0}
+.land-controls .quiz-msg{margin:0;font-size:1rem;min-height:0;align-self:center}
+.chordname{display:flex;flex-direction:column;justify-content:center;padding:0 6px}
+.chordname b{font-size:1.4rem;line-height:1}.chordname small{color:var(--muted);font-size:.75rem}
+.caged{display:inline-flex;align-items:center;gap:4px;font-size:.72rem;color:var(--muted)}
+.caged button{min-width:38px;padding:0 6px}.caged small{margin-left:2px}
+body.stage .scroll{overflow:visible}
+body.stage .keys{min-width:0;height:max(140px,calc(var(--H) - var(--chrome,150px)))}
+body.stage .fretboard{min-width:0;grid-template-columns:28px repeat(25,1fr)}
+body.stage .fretboard .fret{height:max(28px,calc((var(--H) - var(--chrome,150px) - 40px) / 6))}
+.legend{margin:0;font-size:.72rem;color:var(--muted);display:flex;gap:10px;align-items:center}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:2px;vertical-align:middle;background:#83c6ff}
+.legend i.root{background:#ffcf6a}.legend i.chord{background:#8ae0bb}
+.drum-land{display:grid;grid-template-columns:minmax(280px,34%) 1fr;gap:10px;align-items:start}
+.drum-side{display:flex;flex-direction:column;gap:6px}
+.drum-side .bpm-step button{min-height:44px}.drum-side .bpm-step strong{font-size:1.8rem}
+.drum-side .drum-actions .big{min-height:50px}
+.drum-side .drum-status{min-height:40px;font-size:.95rem}
+.drum-side .hint,.drum-side .warning{font-size:.72rem;margin:0}
+body.stage .kit.upright{width:auto;height:calc(var(--H) - 70px);max-width:100%;margin:0 auto}
+body.stage .drum-result{grid-column:1/-1}
+body.stage .kit.upright{height:min(calc(var(--H) - 70px),calc((var(--W) - 34% - 40px) * .75))}
+.drum-side .drum-controls{display:contents}
+.drum-side .bpm-step{order:1}.drum-side .drum-actions{order:2}.drum-side .drum-status{order:3}.drum-side .live{order:4}.drum-side .seq{order:5}
+.drum-side .drum-controls .row{order:6;flex-wrap:nowrap;gap:6px}.drum-side .drum-controls .row select{min-height:38px;font-size:.85rem;padding:0 6px}
+.drum-side .hint{order:7}.drum-side .warning{order:8}
+.drum-side .seq{padding:6px}.drum-side .seq-cell{height:18px}
