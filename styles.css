@@ -203,3 +203,35 @@ body.stage .kit.upright{height:min(calc(var(--H) - 70px),calc((var(--W) - 34% - 
 body.stage{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .pkey,.fret,.drum{outline:none;-webkit-tap-highlight-color:transparent}
 .pkey:focus:not(:focus-visible),.fret:focus:not(:focus-visible),.drum:focus:not(:focus-visible){outline:none;box-shadow:none}
+/* ---- Big right / wrong feedback ---- */
+.judge{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;pointer-events:none;animation:judgebg 1.1s ease-out forwards}
+.judge.ok{background:radial-gradient(circle,#8ae0bb66,#8ae0bb11 60%,transparent)}
+.judge.ng{background:radial-gradient(circle,#ff8d8d66,#ff8d8d11 60%,transparent);animation-duration:1.5s}
+.judge-card{display:flex;flex-direction:column;align-items:center;gap:2px;padding:16px 28px;border-radius:28px;background:#0c1520ee;border:3px solid;box-shadow:0 10px 40px #000a;animation:judgepop .45s cubic-bezier(.2,1.6,.4,1)}
+.judge.ok .judge-card{border-color:#8ae0bb;color:#8ae0bb}.judge.ng .judge-card{border-color:#ff8d8d;color:#ff8d8d;animation:judgepop .45s cubic-bezier(.2,1.6,.4,1),shake .4s .1s}
+.judge-card img{width:120px;height:120px;object-fit:contain;margin-bottom:-6px}
+.judge-mark{font-size:4.5rem;line-height:1}
+.judge-card b{font-size:2rem;font-weight:900;letter-spacing:.05em}
+.judge-card small{font-size:1rem;color:#f3efe6;font-weight:700}
+body.stage-turned .judge-card{transform:rotate(-90deg)}
+body.stage-turned .judge.ok .judge-card,body.stage-turned .judge.ng .judge-card{animation:judgepopt .45s cubic-bezier(.2,1.6,.4,1)}
+@keyframes judgepop{from{transform:scale(.3);opacity:0}to{transform:scale(1);opacity:1}}
+@keyframes judgepopt{from{transform:rotate(-90deg) scale(.3);opacity:0}to{transform:rotate(-90deg) scale(1);opacity:1}}
+@keyframes shake{25%{translate:-10px 0}50%{translate:10px 0}75%{translate:-6px 0}}
+@keyframes judgebg{0%{opacity:0}12%{opacity:1}75%{opacity:1}100%{opacity:0}}
+@media (prefers-reduced-motion:reduce){.judge,.judge-card{animation:none!important}}
+.choices button.right{background:#8ae0bb;color:#0f2a20;border-color:#8ae0bb;font-weight:900}
+.choices button.wrongpick{background:#ff8d8d;color:#300;border-color:#ff8d8d}
+/* ---- Guitar: 13 frets at a time, big enough to press ---- */
+body.stage .fretboard{grid-template-columns:30px repeat(var(--n,25),1fr)}
+body.stage .fretboard .fret{height:max(38px,calc((var(--H) - var(--chrome,112px) - 44px) / 6))}
+body.stage .fretboard .fret i{width:18px;height:18px;line-height:18px;font-size:9px}
+body.stage .fretboard .fret i.active{width:30px;height:30px;line-height:30px;font-size:12px}
+body.stage .fretboard .fg-head.mark{color:var(--gold);font-weight:700}
+.land-controls.one-row{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+.land-controls.one-row .field span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.land-controls.one-row select{max-width:150px}
+.land-controls.one-row button{white-space:nowrap;padding:0 10px}
+.land-controls.one-row .quiz-q{white-space:nowrap}
+/* keep clear of rounded corners / system bars */
+body.stage main{padding:max(6px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
