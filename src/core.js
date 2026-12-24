@@ -159,3 +159,12 @@ export function analyze(records, now = Date.now(), days = 30) {
  const top = o => Object.entries(o).map(([pc, n]) => ({ pc: +pc, n })).sort((a, b) => b.n - a.n || a.pc - b.pc).slice(0, 5);
  return { sight: top(wrong.sight), ear: top(wrong.ear), drums, metro };
 }
+// Judges one hit the moment it lands: nearest unused expected hit on the same pad within the tolerance.
+// `used` is a Set of expected indices already taken; it is updated.
+export function liveJudge(expected,used,pad,time,offset=0,tolerance=110){
+ const t=time-offset;let best=-1;
+ expected.forEach((e,i)=>{if(e.pad===pad&&!used.has(i)&&Math.abs(t-e.time)<=tolerance&&(best<0||Math.abs(t-e.time)<Math.abs(t-expected[best].time)))best=i;});
+ if(best<0)return {status:'extra',error:null,index:-1};
+ used.add(best);const error=t-expected[best].time;
+ return {status:Math.abs(error)<=45?'good':error<0?'early':'late',error,index:best};
+}
