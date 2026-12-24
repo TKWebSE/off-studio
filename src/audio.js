@@ -32,19 +32,27 @@ export class StudioAudio{
  at(t,fn){const h=setTimeout(()=>{this.uiTimers=this.uiTimers.filter(x=>x!==h);fn();},Math.max(0,(t-this.ctx.currentTime)*1000));this.uiTimers.push(h);}
 
  // Held notes for the keyboard: sounds from press until release (decays to a steady level while held).
- async noteOn(midi,wave='triangle'){
-  const c=await this.unlock(),t=c.currentTime;const o=c.createOscillator(),g=c.createGain();
-  o.type=wave;o.frequency.value=freq(midi);let out=o;
-  if(wave==='sawtooth'){const f=c.createBiquadFilter();f.type='lowpass';f.frequency.setValueAtTime(3200,t);f.frequency.exponentialRampToValueAtTime(900,t+.6);o.connect(f);out=f;}
-  const peak=wave==='sawtooth'?.16:.26,hold=wave==='sawtooth'?.03:.12;
-  g.gain.setValueAtTime(.001,t);g.gain.exponentialRampToValueAtTime(peak,t+.008);g.gain.exponentialRampToValueAtTime(hold,t+(wave==='sawtooth'?2.5:.5));
-  out.connect(g);g.connect(this.master);this.track(o,g);o.start(t);
-  return {o,g};
+ // Synth voices. Each returns {oscs,g}; release with noteOff. Names: piano, epiano, organ, synth, soft, guitar.
+ // (sawtooth/triangle are accepted as the older names for guitar/soft.)
+ voice(midi,t,name='soft',amp=1){
+  const c=this.ctx,f=freq(midi),g=c.createGain(),oscs=[];
+  const osc=(type,mult,level,detune=0,dest=g)=>{const o=c.createOscillator(),og=c.createGain();o.type=type;o.frequency.value=f*mult;o.detune.value=detune;og.gain.value=level;o.connect(og);og.connect(dest);oscs.push(o);return og;};
+  const lp=(from,to,dur)=>{const flt=c.createBiquadFilter();flt.type='lowpass';flt.frequency.setValueAtTime(from,t);flt.frequency.exponentialRampToValueAtTime(to,t+dur);flt.connect(g);return flt;};
+  const env=(peak,attack,hold,decay)=>{g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(peak*amp,t+attack);g.gain.exponentialRampToValueAtTime(Math.max(.0001,hold*amp),t+attack+decay);};
+  if(name==='sawtooth')name='guitar';if(name==='triangle')name='soft';
+  if(name==='piano'){const fl=lp(Math.min(9000,f*14),Math.max(400,f*2),1.6);osc('triangle',1,.8,0,fl);osc('sine',2,.3,3,fl);osc('sine',1,.5,-4,fl);osc('sine',4,.06,0,fl);env(.32,.004,.008,3.2);}
+  else if(name==='epiano'){osc('sine',1,.9);const bell=osc('sine',14,.0);bell.gain.setValueAtTime(.25,t);bell.gain.exponentialRampToValueAtTime(.0001,t+.25);osc('sine',2,.12,2);env(.3,.006,.05,2.2);}
+  else if(name==='organ'){osc('sine',1,.6);osc('sine',2,.35);osc('sine',3,.2);osc('sine',4,.12);osc('sine',.5,.25);env(.2,.02,.18,.15);}
+  else if(name==='synth'){const fl=lp(2600,1200,.4);osc('sawtooth',1,.5,-7,fl);osc('sawtooth',1,.5,7,fl);osc('square',.5,.25,0,fl);env(.16,.01,.11,.4);}
+  else if(name==='guitar'){const fl=lp(3200,900,.6);osc('sawtooth',1,1,0,fl);env(.16,.008,.03,2.5);}
+  else{osc('triangle',1,1);env(.26,.012,.12,.5);}
+  g.connect(this.master);for(const o of oscs){this.track(o,g);o.start(t);}
+  return {oscs,g};
  }
- noteOff(h){
-  if(!h||h.done||!this.ctx)return;h.done=true;const t=this.ctx.currentTime;
-  try{h.g.gain.cancelScheduledValues(t);h.g.gain.setValueAtTime(Math.max(.001,h.g.gain.value),t);h.g.gain.exponentialRampToValueAtTime(.001,t+.12);h.o.stop(t+.15);}catch{}
- }
+ release(h,t,time=.12){try{h.g.gain.cancelScheduledValues(t);h.g.gain.setValueAtTime(Math.max(.0001,h.g.gain.value),t);h.g.gain.exponentialRampToValueAtTime(.0001,t+time);for(const o of h.oscs)o.stop(t+time+.03);}catch{}}
+ // Held notes for the keyboard and fretboard: sound from press until release.
+ async noteOn(midi,name='soft'){const c=await this.unlock();return this.voice(midi,c.currentTime,name);}
+ noteOff(h){if(!h||h.done||!this.ctx)return;h.done=true;this.release(h,this.ctx.currentTime,h.oscs.length>3?.25:.12);}
  stop(){this.generation++;clearInterval(this.timer);this.timer=null;this.uiTimers.forEach(clearTimeout);this.uiTimers=[];for(const n of [...this.active])try{n.stop();}catch{}this.active=[];}
  // countIn: bars of plain clicks before the pattern. ramp: {every,step,max} raises BPM per bar group.
  async metronome({bpm,beats=4,sound='click',onBeat,countIn=0,ramp=null,onBpm}){
@@ -73,7 +81,9 @@ export class StudioAudio{
   onStart?.(start,times);
   this.timer=setInterval(()=>{if(id!==this.generation)return;if(c.currentTime>=start+count*gap+.3){clearInterval(this.timer);this.timer=null;onFinish?.();}},25);
  }
- async playNotes(notes,arp=false,wave='triangle'){this.stop();const id=this.generation,c=await this.unlock();if(id!==this.generation)return;notes.forEach((n,i)=>this.tone(n,c.currentTime+.035+(arp?i*.32:0),arp?.29:.6,(wave==='square'?.12:.24)/Math.sqrt(arp?1:notes.length),wave));}
+ async playNotes(notes,arp=false,wave='triangle'){this.stop();const id=this.generation,c=await this.unlock();if(id!==this.generation)return;
+  if(['piano','epiano','organ','synth'].includes(wave)){notes.forEach((n,i)=>{const t=c.currentTime+.035+(arp?i*.32:0);this.release(this.voice(n,t,wave,1/Math.sqrt(arp?1:notes.length)),t+(arp?.6:1.1),.3);});return;}
+  notes.forEach((n,i)=>this.tone(n,c.currentTime+.035+(arp?i*.32:0),arp?.29:.6,(wave==='square'?.12:.24)/Math.sqrt(arp?1:notes.length),wave));}
  async loopPattern({bpm=80,getType,getVariant,onStep,onAbort}){
   this.stop();const id=this.generation,c=await this.unlock();if(id!==this.generation)return;
   let next=c.currentTime+.10,index=0;const step=30/bpm;

@@ -100,3 +100,19 @@
 .topbar h1{font-size:1.35rem;margin:0}
 .topbar-actions{display:flex;gap:8px;align-items:center}
 .topbar-actions button{min-height:44px}
+.topbar h1{display:flex;align-items:center;gap:8px}
+.bar-mascot{width:44px;height:44px;object-fit:contain;filter:drop-shadow(0 3px 6px #0006)}
+.result-mascot{display:block;width:min(60%,240px);margin:8px auto 0;object-fit:contain;filter:drop-shadow(0 8px 16px #0007)}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:0 0 12px;background:#0d1622;border:1px solid var(--line);border-radius:16px;padding:5px}
+.seg button{min-height:46px;border:0;border-radius:12px;background:transparent;font-weight:800}
+.seg button.on{background:var(--accent);color:#10222a}
+.quiz-q{margin:14px 0 6px}.quiz-q h2{font-size:1.4rem;margin:4px 0}
+.quiz-msg{min-height:1.6em;font-weight:800;font-size:1.1rem;margin:8px 0}
+.quiz-msg.ok{color:#8ae0bb}.quiz-msg.ng{color:#ff8d8d}
+.big.wide{width:100%;min-height:58px;font-size:1.1rem;border-radius:16px;margin-bottom:10px}
+.pkey.selected{background:#83c6ff;color:#0c2234}
+.pkey.answer{background:#8ae0bb;color:#0f2a20}
+.pkey.wrong{background:#ff8d8d;color:#300}
+.fret.ts{box-shadow:inset 0 0 0 2px #83c6ff88;background:linear-gradient(90deg,#5b4434,#8a6a48 50%,#5b4434)}
+.fretboard:not(.vertical) .fret.ts{background:linear-gradient(#5b4434,#8a6a48 50%,#5b4434)}
+.fret.wrongpick i{background:#ff8d8d;opacity:1;width:24px;height:24px}
