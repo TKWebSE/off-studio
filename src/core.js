@@ -100,3 +100,62 @@ export function validDomain(v){return ['piano','guitar','sight','ear','drums'].i
 export function validRecord(r){return !!(r&&typeof r.id==='string'&&typeof r.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(r.date)&&validDomain(r.domain)&&Number.isFinite(r.ms)&&r.ms>=0&&((r.count===undefined&&r.correct===undefined)||(Number.isSafeInteger(r.count)&&r.count>=0&&Number.isSafeInteger(r.correct)&&r.correct>=0&&r.correct<=r.count)));}
 export function hitInWindow(time,duration,offset=0){return Number.isFinite(time)&&Number.isFinite(duration)&&Number.isFinite(offset)&&time-offset>=0&&time-offset<duration;}
 export function rhythmWindow(offset=0){return {leadMs:Math.max(170,100-offset),finishPaddingMs:120+Math.max(0,offset)};}
+
+// ---- Issue #7 additions ----------------------------------------------------
+// Practice-time rules: a session pauses itself after this long with no input and no sound.
+export const IDLE_LIMIT_MS = 30 * 60000;
+export function shouldIdlePause(lastActivity, now, playing, limit = IDLE_LIMIT_MS) {
+ return !playing && Number.isFinite(lastActivity) && now - lastActivity >= limit;
+}
+// Latency calibration: pair each tap with the nearest click and take the median error.
+// Returns null when fewer than `min` taps land within `window` ms of a click.
+export function calibrationOffset(clicks, taps, window = 250, min = 5) {
+ const errors = [];
+ for (const t of taps) {
+  let best = null;
+  for (const c of clicks) if (best === null || Math.abs(t - c) < Math.abs(t - best)) best = c;
+  if (best !== null && Math.abs(t - best) <= window) errors.push(t - best);
+ }
+ if (errors.length < min) return null;
+ errors.sort((a, b) => a - b);
+ const mid = errors.length >> 1;
+ const median = errors.length % 2 ? errors[mid] : (errors[mid - 1] + errors[mid]) / 2;
+ const spread = errors[errors.length - 1] - errors[0];
+ return { offset: Math.round(median), count: errors.length, spread: Math.round(spread) };
+}
+// Restore never deletes or overwrites: only valid rows with unseen IDs are added.
+export function importRecords(existing, incoming) {
+ const list = Array.isArray(incoming) ? incoming : [];
+ const valid = list.filter(validRecord), invalid = list.length - valid.length;
+ const merged = mergeRecords(existing, valid);
+ const added = merged.length - existing.length;
+ return { records: merged, added, duplicates: valid.length - added, invalid };
+}
+// Gradual tempo-up: after every `every` bars add `step` BPM, never past `max`.
+export function rampBpm(start, barsDone, every, step, max) {
+ if (!every || !step) return start;
+ const top = Math.max(start, Math.min(300, max));
+ return Math.min(top, start + Math.floor(barsDone / every) * step);
+}
+// Sight-reading with accidentals: -1 flat, 0 natural, +1 sharp.
+export function sightTarget(clef, position, accidental = 0) {
+ return { clef, position, accidental, midi: sightMidi(clef, position) + accidental };
+}
+// Weak spots from saved answers within the last `days` practice days.
+export function analyze(records, now = Date.now(), days = 30) {
+ const since = dayKey(now - (days - 1) * DAY);
+ const wrong = { sight: {}, ear: {} }, drums = { early: 0, late: 0, miss: 0, extras: 0, good: 0 }, metro = {};
+ for (const r of records) {
+  if (r.date < since) continue;
+  if ((r.domain === 'sight' || r.domain === 'ear') && r.count === 1 && r.correct === 0 && Number.isInteger(r.midi)) {
+   const pc = mod(r.midi); wrong[r.domain][pc] = (wrong[r.domain][pc] || 0) + 1;
+  }
+  if (r.domain === 'drums' && r.count) for (const k of Object.keys(drums)) if (Number.isInteger(r[k])) drums[k] += r[k];
+  if (typeof r.domain === 'string' && r.domain.startsWith('metro/') && Array.isArray(r.bpmHistory)) {
+   const m = metro[r.domain] ||= { max: 0, last: 0 };
+   for (const h of r.bpmHistory) if (Number.isFinite(h?.bpm)) { m.max = Math.max(m.max, h.bpm); m.last = h.bpm; }
+  }
+ }
+ const top = o => Object.entries(o).map(([pc, n]) => ({ pc: +pc, n })).sort((a, b) => b.n - a.n || a.pc - b.pc).slice(0, 5);
+ return { sight: top(wrong.sight), ear: top(wrong.ear), drums, metro };
+}
