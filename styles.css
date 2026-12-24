@@ -140,3 +140,15 @@
 .seq.turned .seq-cell{height:26px}
 .seq.turned .seq-head,.seq.turned .seq-label{display:flex;align-items:center;justify-content:center;height:26px}
 .seq.turned .seq-head b,.seq.turned .seq-label b{transform:rotate(-90deg);display:inline-block}
+/* 星ぐがちゃん on the bass drum head (replaces the logo text; hidden when 応援 is off). */
+.drum.kick.has-art::after{content:none}
+.kick-art{position:absolute;width:64%;height:64%;object-fit:contain;pointer-events:none;filter:drop-shadow(0 4px 8px #000a);z-index:1}
+.kit.upright .kick-art{top:10%}
+.kit.upright .drum.kick.has-art .drum-label{position:absolute;bottom:9%}
+.kit.turned .kick-art{left:10%;transform:rotate(-90deg)}
+.kit.turned .drum.kick.has-art .drum-label{position:absolute;right:6%}
+.drum.kick.hit .kick-art,.drum.kick.cue .kick-art{animation:kickbob .18s ease-out}
+.kit.turned .drum.kick.hit .kick-art,.kit.turned .drum.kick.cue .kick-art{animation:kickbobt .18s ease-out}
+@keyframes kickbob{40%{transform:translateY(-6%) scale(1.06)}}
+@keyframes kickbobt{0%{transform:rotate(-90deg)}40%{transform:rotate(-90deg) translateY(-6%) scale(1.06)}100%{transform:rotate(-90deg)}}
+@media (prefers-reduced-motion:reduce){.kick-art{animation:none!important}}
