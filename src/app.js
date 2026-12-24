@@ -190,6 +190,12 @@ function setStage(){
  d.setProperty('--W',(turned?innerHeight:innerWidth)+'px');d.setProperty('--H',(turned?innerWidth:innerHeight)+'px');
 }
 addEventListener('resize',setStage);
+// Instruments are held, not long-pressed: stop the browser's long-press (selection highlight, menu, vibration)
+// on keys, frets and pads. Sound is driven by pointer events, which still fire.
+const PLAYABLE='.pkey,.fret,.drum,.calpad';
+document.addEventListener('touchstart',e=>{if(e.target.closest?.(PLAYABLE))e.preventDefault();},{passive:false});
+document.addEventListener('contextmenu',e=>{if(e.target.closest?.(PLAYABLE)||document.body.classList.contains('stage'))e.preventDefault();});
+document.addEventListener('selectstart',e=>{if(e.target.closest?.(PLAYABLE)||document.body.classList.contains('stage'))e.preventDefault();});
 function render(){
  setStage();
  document.querySelectorAll('[data-nav]').forEach(b=>{const target=PRAC.includes(screen)&&screen!=='metro'?'home':screen;b.classList.toggle('on',b.dataset.nav===target);b.setAttribute('aria-current',b.dataset.nav===target?'page':'false');});
