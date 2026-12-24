@@ -222,10 +222,12 @@ function metro(){
  change('beats',v=>{if(p.sound!=='click')return;p.beats=[2,3,4,6].includes(+v)?+v:4;changed();});change('sound',v=>{if(!['click','8beat','half'].includes(v))return;p.sound=v;if(v!=='click')p.beats=4;changed();});
  click('playMetro',()=>{if(metroRunning){audio.stop();metroGen++;metroRunning=false;render();return;}p.menus||={};p.menus[metroMenu]=p.bpm;saveMetro();void scheduleMetro();});
 }
-function pianoKeys(mark=[],arp=false,base=60,vertical=false){
+// Keyboard from `base` for `octaves` octaves (plus the top C). The piano screens use C3–C6.
+function pianoKeys(mark=[],arp=false,base=60,vertical=false,octaves=2){
  const white=[];const black=[];let wi=0;
- for(let midi=base;midi<=base+24;midi++){const pc=C.mod(midi);const isBlack=[1,3,6,8,10].includes(pc);const highlight=mark.includes(midi);const n=mark.indexOf(midi);let label='<span class="keylabel">'+keyName(midi)+'</span>'+(highlight&&arp?'<span class="num">'+(n+1)+'</span>':'');const el='<button class="pkey '+(isBlack?'black ':'')+(highlight?'highlight':'')+'" data-midi="'+midi+'" data-wave="'+pianoTone+'" aria-label="'+C.note(midi)+' '+(Math.floor(midi/12)-1)+'" '+(isBlack?(vertical?'style="bottom:calc('+wi+' * (100% / 15) - (100% / 15) * .3)"':'style="left:calc('+wi+' * (100% / 15) - 2.75%)"'):'')+'>'+label+'</button>';if(isBlack)black.push(el);else {white.push(el);wi++;}}
- return vertical?'<div class="keys vertical" role="group" aria-label="鍵盤（下が低い音）">'+white.join('')+black.join('')+'</div>':'<div class="scroll"><div class="keys">'+white.join('')+black.join('')+'</div></div>';
+ for(let midi=base;midi<=base+12*octaves;midi++){const pc=C.mod(midi);const isBlack=[1,3,6,8,10].includes(pc);const highlight=mark.includes(midi);const n=mark.indexOf(midi);let label='<span class="keylabel">'+keyName(midi)+'</span>'+(highlight&&arp?'<span class="num">'+(n+1)+'</span>':'');const el='<button class="pkey '+(isBlack?'black ':'')+(highlight?'highlight':'')+'" data-midi="'+midi+'" data-wave="'+pianoTone+'" aria-label="'+C.note(midi)+' '+(Math.floor(midi/12)-1)+'" '+(isBlack?(vertical?'style="bottom:calc('+wi+' * (100% / var(--w)) - (100% / var(--w)) * .3)"':'style="left:calc('+wi+' * (100% / var(--w)) - (100% / var(--w)) * .41)"'):'')+'>'+label+'</button>';if(isBlack)black.push(el);else {white.push(el);wi++;}}
+ const w=' style="--w:'+white.length+'"';
+ return vertical?'<div class="keys vertical"'+w+' role="group" aria-label="鍵盤（下が低い音）">'+white.join('')+black.join('')+'</div>':'<div class="scroll"><div class="keys"'+w+'>'+white.join('')+black.join('')+'</div></div>';
 }
 // Keys sound for as long as they are held (touch, mouse or Space/Enter). Several keys can be held at once.
 function bindKeys(){root.querySelectorAll('[data-midi]').forEach(b=>{
@@ -242,7 +244,7 @@ function bindKeys(){root.querySelectorAll('[data-midi]').forEach(b=>{
 function piano(){
  const top=heading('ピアノ','')+modeTabs(pianoMode);if(pianoMode==='quiz'){pianoQuiz(top);return;}
  const notes=C.chordMidi(pianoRoot,pianoChord,pianoArp);
- root.innerHTML=top+'<section class="panel"><div class="row">'+rootSelect('root',pianoRoot)+typeSelect('chord',pianoChord)+select('tone','音色',Object.entries(PIANO_TONES),pianoTone)+'</div><h2 style="margin-top:14px">'+C.NOTES[pianoRoot]+C.CHORD_LABEL[pianoChord]+'</h2><div class="row"><button id="harmony" class="'+(!pianoArp?'on':'')+'">和音</button><button id="arp" class="'+(pianoArp?'on':'')+'">アルペジオ</button><button class="primary" id="playChord">▶ お手本</button><button id="keysDir">'+(pianoVertical?'鍵盤：縦':'鍵盤：横')+'</button></div>'+pianoKeys(notes,pianoArp,60,pianoVertical&&portrait.matches)+'<p class="hint">構成音：'+notes.map(keyName).join(' → ')+'</p></section>';
+ root.innerHTML=top+'<section class="panel"><div class="row">'+rootSelect('root',pianoRoot)+typeSelect('chord',pianoChord)+select('tone','音色',Object.entries(PIANO_TONES),pianoTone)+'</div><h2 style="margin-top:14px">'+C.NOTES[pianoRoot]+C.CHORD_LABEL[pianoChord]+'</h2><div class="row"><button id="harmony" class="'+(!pianoArp?'on':'')+'">和音</button><button id="arp" class="'+(pianoArp?'on':'')+'">アルペジオ</button><button class="primary" id="playChord">▶ お手本</button><button id="keysDir">'+(pianoVertical?'鍵盤：縦':'鍵盤：横')+'</button></div>'+pianoKeys(notes,pianoArp,48,pianoVertical&&portrait.matches,3)+'<p class="hint">構成音：'+notes.map(keyName).join(' → ')+'</p></section>';
  change('root',v=>{pianoRoot=+v;render();});change('chord',v=>{pianoChord=v;render();});click('harmony',()=>{pianoArp=false;render();});click('arp',()=>{pianoArp=true;render();});click('playChord',()=>audio.playNotes(notes,pianoArp,pianoTone).catch(audioError));change('tone',v=>{if(!Object.hasOwn(PIANO_TONES,v))return;pianoTone=v;render();audio.playNotes([60],false,v).catch(()=>{});});click('keysDir',()=>{pianoVertical=!pianoVertical;render();});bindModeTabs(v=>pianoMode=v);bindKeys();
 }
 function fretCell(f,stringNo,fret){return '<button type="button" class="fret" data-string="'+stringNo+'" data-fret="'+fret+'" data-midi="'+f.midi+'" data-wave="'+guitarTone+'" aria-label="'+C.note(f.midi)+'、'+stringNo+'弦'+fret+'フレット"><i class="'+(!f.degree?'empty':f.active?'active':'')+' '+(f.degree==='R'?'root':['♭3','5'].includes(f.degree)?'chord':'')+'">'+(f.degree?(guitarDegrees?f.degree:C.note(f.midi)):'')+'</i></button>';}
@@ -292,7 +294,7 @@ function pianoQuiz(top){
  const controls='<div class="row">'+select('pqType','出題',[['note','単音'],['chord','コード']],pianoQuizType)+select('tone','音色',Object.entries(PIANO_TONES),pianoTone)+'<button id="keysDir">'+(pianoVertical?'鍵盤：縦':'鍵盤：横')+'</button></div>';
  root.innerHTML=top+'<section class="panel">'+controls+(pq.finished?quizDone(pq,'pqAgain','pqLearn'):quizHeader(pq,t.kind==='note'?'「'+ESC(keyName(t.pc))+'」を押して':ESC(label)+' の音を全部押して')
   +(t.kind==='chord'?'<div class="row"><button id="pqCheck" class="primary">答え合わせ</button><button id="pqClear">選び直す</button></div>':'')
-  +'<p id="pqMsg" class="quiz-msg" role="status"></p><button id="pqNext" class="primary big wide" hidden>次へ</button>'+pianoKeys([],false,60,pianoVertical&&portrait.matches))+'</section>';
+  +'<p id="pqMsg" class="quiz-msg" role="status"></p><button id="pqNext" class="primary big wide" hidden>次へ</button>'+pianoKeys([],false,48,pianoVertical&&portrait.matches,3))+'</section>';
  bindModeTabs(v=>pianoMode=v);
  change('pqType',v=>{pianoQuizType=v==='chord'?'chord':'note';pq=null;render();});
  change('tone',v=>{if(!Object.hasOwn(PIANO_TONES,v))return;pianoTone=v;render();});

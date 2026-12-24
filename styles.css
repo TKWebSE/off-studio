@@ -14,9 +14,9 @@
 .calpad.hit{animation:hit .15s ease-out}
 @keyframes hit{0%{background:var(--gold);color:#15212c}100%{}}
 /* Vertical keyboard: low notes at the bottom, black keys on the left, keys span the screen width. */
-.keys.vertical{flex-direction:column-reverse;height:calc(15 * 48px);min-width:0;width:100%;margin-top:12px}
+.keys.vertical{flex-direction:column-reverse;height:calc(var(--w,15) * 48px);min-width:0;width:100%;margin-top:12px}
 .keys.vertical .pkey{border-radius:0 9px 9px 0;justify-content:flex-end;align-items:center;padding:0 12px}
-.keys.vertical .pkey.black{min-height:0;left:0;width:58%;height:calc(100% / 15 * .6);border-radius:0 7px 7px 0}
+.keys.vertical .pkey.black{min-height:0;left:0;width:58%;height:calc(100% / var(--w,15) * .6);border-radius:0 7px 7px 0}
 .keys.vertical .pkey .keylabel{position:static;font-size:.9rem;font-weight:700}
 .keys.vertical .pkey .num{position:absolute;bottom:auto;right:64px}
 .keys.vertical .pkey.black .num{right:48px}
@@ -152,3 +152,6 @@
 @keyframes kickbob{40%{transform:translateY(-6%) scale(1.06)}}
 @keyframes kickbobt{0%{transform:rotate(-90deg)}40%{transform:rotate(-90deg) translateY(-6%) scale(1.06)}100%{transform:rotate(-90deg)}}
 @media (prefers-reduced-motion:reduce){.kick-art{animation:none!important}}
+
+.keys{--w:15;min-width:max(450px,calc(var(--w) * 30px))}
+.keys:not(.vertical) .pkey.black{width:calc(100% / var(--w) * .82)}
