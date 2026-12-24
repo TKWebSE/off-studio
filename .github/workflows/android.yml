@@ -21,7 +21,6 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - uses: android-actions/setup-android@v3
       - name: Test
         run: npm test
       - name: Install Capacitor
@@ -42,6 +41,7 @@ jobs:
             rm -f "$d/ic_launcher_foreground.png"
           done
       - name: Build debug APK
+        # ubuntu-latest already includes the Android SDK (ANDROID_HOME).
         run: |
           cd android
           chmod +x gradlew
