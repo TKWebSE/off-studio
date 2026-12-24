@@ -317,6 +317,7 @@ function pianoQuiz(top){
  const finish=ok=>{
   pq.answered=true;pq.total++;if(ok)pq.correct++;else pq.wrong.push(t.kind==='chord'?label:keyName(t.pc));
   saveQuizAnswer('piano',ok,60+(t.kind==='chord'?t.root:t.pc));
+  if(ok&&t.kind==='chord')setTimeout(()=>audio.playNotes(C.chordMidi(t.root,t.type,false),false,pianoTone).catch(()=>{}),200);
   keys.forEach(k=>{const pc=C.mod(+k.dataset.midi);k.classList.toggle('answer',answerPcs.has(pc));k.classList.toggle('wrong',pq.sel.has(pc)&&!answerPcs.has(pc));});
   const m=root.querySelector('#pqMsg');m.className='quiz-msg '+(ok?'ok':'ng');m.textContent=ok?'正解！':'ざんねん。正解は '+[...answerPcs].map(pc=>keyName(pc)).join('・');
   root.querySelector('#pqNext').hidden=false;for(const id of ['pqCheck','pqClear'])if(root.querySelector('#'+id))root.querySelector('#'+id).disabled=true;
@@ -333,7 +334,7 @@ function guitarQuiz(top){
  if(!gq)gq={total:0,correct:0,wrong:[],target:null,answered:false,finished:false};
  if(!gq.target&&!gq.finished)nextGuitarQ();
  const t=gq.target,controls=select('gtone','音色',Object.entries(GUITAR_TONES),guitarTone)+'<button id="lefty" class="'+(config.lefty?'on':'')+'">左利き</button>';
- root.innerHTML=top+'<section class="land-panel guitar-panel" style="--chrome:150px">'+(gq.finished?'<div class="land-controls">'+controls+'</div>'+quizDone(gq,'gqAgain','gqLearn'):'<div class="land-controls">'+quizHeader(gq,(t.string+1)+'弦の「'+ESC(keyName(t.pc))+'」を押さえて')+'<p id="gqMsg" class="quiz-msg" role="status">光っている弦のどこかを押します</p><button id="gqNext" class="primary" hidden>次へ ▶</button>'+controls+'</div>'+fretboard(guitarRoot,guitarShape,guitarDegrees,true))+'</section>';
+ root.innerHTML=top+'<section class="land-panel guitar-panel" style="--chrome:150px">'+(gq.finished?'<div class="land-controls">'+controls+'</div>'+quizDone(gq,'gqAgain','gqLearn'):'<div class="land-controls">'+quizHeader(gq,(t.string+1)+'弦の「'+ESC(C.note(t.pc))+'」を押さえて')+'<p id="gqMsg" class="quiz-msg" role="status">光っている弦のどこかを押します</p><button id="gqNext" class="primary" hidden>次へ ▶</button>'+controls+'</div>'+fretboard(guitarRoot,guitarShape,guitarDegrees,true))+'</section>';
  bindModeTabs(v=>guitarMode=v);bindGuitarTone();
  click('lefty',()=>{config.lefty=!config.lefty;write(K.settings,config);render();});click('boardDir',()=>{guitarVertical=!guitarVertical;render();});
  click('gqAgain',()=>{gq=null;render();});click('gqLearn',()=>{guitarMode='learn';gq=null;render();});
@@ -342,10 +343,10 @@ function guitarQuiz(top){
  const cells=[...root.querySelectorAll('.fret')];cells.forEach(c=>c.classList.toggle('ts',+c.dataset.string===t.string+1));
  cells.forEach(c=>c.addEventListener('pointerdown',()=>{
   if(gq.answered)return;const ok=+c.dataset.string===t.string+1&&C.mod(+c.dataset.midi)===t.pc;
-  gq.answered=true;gq.total++;if(ok)gq.correct++;else gq.wrong.push((t.string+1)+'弦'+keyName(t.pc));saveQuizAnswer('guitar',ok,C.GUITAR[t.string]+C.mod(t.pc-C.GUITAR[t.string]));
-  cells.forEach(x=>{if(+x.dataset.string===t.string+1&&C.mod(+x.dataset.midi)===t.pc){const i=x.querySelector('i');i.className='active root';i.textContent=keyName(t.pc);}});
+  gq.answered=true;gq.total++;if(ok)gq.correct++;else gq.wrong.push((t.string+1)+'弦'+C.note(t.pc));saveQuizAnswer('guitar',ok,C.GUITAR[t.string]+C.mod(t.pc-C.GUITAR[t.string]));
+  cells.forEach(x=>{if(+x.dataset.string===t.string+1&&C.mod(+x.dataset.midi)===t.pc){const i=x.querySelector('i');i.className='active root';i.textContent=C.note(t.pc);}});
   if(!ok)c.classList.add('wrongpick');
-  const m=root.querySelector('#gqMsg');m.className='quiz-msg '+(ok?'ok':'ng');m.textContent=ok?'正解！':'ざんねん。金色の位置が「'+keyName(t.pc)+'」です';
+  const m=root.querySelector('#gqMsg');m.className='quiz-msg '+(ok?'ok':'ng');m.textContent=ok?'正解！':'ざんねん。金色の位置が「'+C.note(t.pc)+'」です';
   root.querySelector('#gqNext').hidden=false;
  }));
  click('gqNext',()=>{if(gq.total>=10)gq.finished=true;else nextGuitarQ();render();});
@@ -376,7 +377,9 @@ function nextQuestion(doRender){
  if(!ear)audio.playNotes([target.midi]).catch(()=>{});
 }
 function answer(n){
- if(!q||q.answered)return;clearTimeout(questionTimer);q.answered=true;q.lastCorrect=n===C.mod(q.target.midi);q.total++;if(q.lastCorrect)q.correct++;else q.wrong.push(q.target);
+ if(!q||q.answered)return;clearTimeout(questionTimer);q.answered=true;q.lastCorrect=n===C.mod(q.target.midi);
+ // 正解したら正解の音を鳴らす（譜面はボタン自体がその音を鳴らすので、ソルフェージュだけ）
+ if(q.lastCorrect&&screen==='ear')audio.playNotes([q.target.midi],false,earWave).catch(()=>{});q.total++;if(q.lastCorrect)q.correct++;else q.wrong.push(q.target);
  const row={id:uuid(),date:C.dayKey(Date.now()),domain:screen,ms:0,correct:+q.lastCorrect,count:1,midi:q.target.midi};render();queueOutcome(row);
 }
 function staff(clef,pos,acc=0){
