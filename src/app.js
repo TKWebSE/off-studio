@@ -156,8 +156,10 @@ async function navigate(target,focus=true,internal=false){
 window.addEventListener('hashchange',()=>navigate(location.hash.slice(1),true,true));
 window.addEventListener('storage',e=>{if(e.key===K.active)pendingInfo();});
 function mascot(path,cls='mascot'){return config.mascot?'<img class="'+cls+'" src="assets/hoshiguga/'+path+'.png" alt="">':'';}
-function heading(title,desc,domain=screen,practice=PRAC.includes(screen),art='menus/'+(menus[domain]||'metronome')){
- return '<section class="hero panel"><div><div class="eyebrow">OFF STUDIO / '+ESC(domain.toUpperCase())+'</div><h1>'+title+'</h1><p class="muted">'+desc+'</p>'+(practice?'<div class="row"><button id="toggleTimer" class="chip"><span class="dot">●</span> <span class="timer" id="timerText">0:00</span></button><button id="finishPractice">練習を終える</button></div>':'')+'</div>'+mascot(art)+'</section>';
+// Slim title bar for every screen except home (the large banner with the character is home only).
+// desc and art are kept in the signature for callers but no longer shown.
+function heading(title,desc,domain=screen,practice=PRAC.includes(screen),art=''){
+ return '<section class="topbar"><h1>'+title+'</h1>'+(practice?'<div class="topbar-actions"><button id="toggleTimer" class="chip"><span class="dot">●</span> <span class="timer" id="timerText">0:00</span></button><button id="finishPractice">練習を終える</button></div>':'')+'</section>';
 }
 async function finishPractice(){
  const from=screen,domain=activeLabel();if(active&&!await stopTimer())return;
@@ -400,7 +402,7 @@ function result(){
  root.innerHTML=heading(perfect?'全問正解！':'おつかれさま！',ESC(domainName(r.domain))+' の練習','result',false,art)+'<section class="result-view"><div class="result-stats">'+lines.map(([a,b])=>'<div class="stat"><span>'+a+'</span><strong>'+ESC(b)+'</strong></div>').join('')+'</div>'+(!r.quiz&&!r.drum?'<p class="hint">採点のない練習です。時間'+(r.bpm?'とBPM':'')+'を記録しました。</p>':'')+'<div class="result-actions"><button class="primary big" id="again">もう一度</button><button class="big" id="toReview">ふり返り</button><button class="big" id="toHome">ホーム</button></div></section>';
  click('again',()=>navigate(r.from));click('toReview',()=>navigate('review'));click('toHome',()=>navigate('home'));
 }
-let calMsg='';
+let calMsg='クリックに合わせて「ここを叩く」を16回タップします。';
 function calibrate(){
  root.innerHTML=heading('遅延補正','クリックに合わせて「ここを叩く」を16回タップします。','calibrate',false,'practice/conductor')+'<section class="panel"><div class="row">'+select('output','音の出力先',Object.entries(OUTPUTS),config.output)+'</div><p class="hint">現在の補正値：'+config.offset+'ms（'+(config.calibrated[config.output]?'計測済み':'未計測')+'）。出力先を変えたら、その出力先で計測してください。Bluetoothは遅延が大きく揺れやすいため、計測後も判定は目安です。</p><button class="primary" id="calStart">'+(cal?'■ 中止':'▶ 計測を始める')+'</button><button class="calpad" id="calPad" type="button" '+(cal?'':'disabled')+'>ここを叩く</button><p role="status">'+ESC(calMsg)+'</p>'+(calResult?'<div class="panel"><h2>'+calResult.offset+' ms</h2><p class="hint">有効な入力 '+calResult.count+'回・ばらつき '+calResult.spread+'ms</p>'+(calResult.spread>120?'<p class="warning">ばらつきが大きいので、もう一度計測するのがおすすめです。</p>':'')+'<button class="primary" id="calSave">この値を保存</button></div>':'')+'</section>';
  change('output',v=>{if(!Object.hasOwn(OUTPUTS,v)||cal)return;config.output=v;write(K.settings,config);calResult=null;render();});
