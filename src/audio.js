@@ -19,6 +19,20 @@ export class StudioAudio{
   const buffer=c.createBuffer(1,Math.floor(c.sampleRate*dur),c.sampleRate);const x=buffer.getChannelData(0);for(let i=0;i<x.length;i++)x[i]=Math.random()*2-1;
   const n=c.createBufferSource(),f=c.createBiquadFilter(),g=c.createGain();n.buffer=buffer;f.type='highpass';f.frequency.value=pad==='hh'?5500:1000;g.gain.setValueAtTime(pad==='hh'?.22:.4,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);n.connect(f);f.connect(g);g.connect(this.master);this.track(n,g);n.start(t);n.stop(t+dur+.01);
  }
+ // Held notes for the keyboard: sounds from press until release (decays to a steady level while held).
+ async noteOn(midi,wave='triangle'){
+  const c=await this.unlock(),t=c.currentTime;const o=c.createOscillator(),g=c.createGain();
+  o.type=wave;o.frequency.value=freq(midi);let out=o;
+  if(wave==='sawtooth'){const f=c.createBiquadFilter();f.type='lowpass';f.frequency.setValueAtTime(3200,t);f.frequency.exponentialRampToValueAtTime(900,t+.6);o.connect(f);out=f;}
+  const peak=wave==='sawtooth'?.16:.26,hold=wave==='sawtooth'?.03:.12;
+  g.gain.setValueAtTime(.001,t);g.gain.exponentialRampToValueAtTime(peak,t+.008);g.gain.exponentialRampToValueAtTime(hold,t+(wave==='sawtooth'?2.5:.5));
+  out.connect(g);g.connect(this.master);this.track(o,g);o.start(t);
+  return {o,g};
+ }
+ noteOff(h){
+  if(!h||h.done||!this.ctx)return;h.done=true;const t=this.ctx.currentTime;
+  try{h.g.gain.cancelScheduledValues(t);h.g.gain.setValueAtTime(Math.max(.001,h.g.gain.value),t);h.g.gain.exponentialRampToValueAtTime(.001,t+.12);h.o.stop(t+.15);}catch{}
+ }
  stop(){this.generation++;clearInterval(this.timer);this.timer=null;this.uiTimers.forEach(clearTimeout);this.uiTimers=[];for(const n of [...this.active])try{n.stop();}catch{}this.active=[];}
  // countIn: bars of plain clicks before the pattern. ramp: {every,step,max} raises BPM per bar group.
  async metronome({bpm,beats=4,sound='click',onBeat,countIn=0,ramp=null,onBpm}){
