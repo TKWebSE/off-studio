@@ -116,3 +116,8 @@
 .fret.ts{box-shadow:inset 0 0 0 2px #83c6ff88;background:linear-gradient(90deg,#5b4434,#8a6a48 50%,#5b4434)}
 .fretboard:not(.vertical) .fret.ts{background:linear-gradient(#5b4434,#8a6a48 50%,#5b4434)}
 .fret.wrongpick i{background:#ff8d8d;opacity:1;width:24px;height:24px}
+/* Turned keyboard: read it with the phone turned to the right (low notes left, black keys on top). */
+.keys.vertical .pkey .keylabel,.keys.vertical .pkey .num{transform:rotate(-90deg);white-space:nowrap;display:inline-block}
+.keys.vertical .pkey{padding:0 6px}
+.keys.vertical .pkey .keylabel{font-size:.85rem}
+.keys.vertical .pkey.black .keylabel{font-size:.68rem}
