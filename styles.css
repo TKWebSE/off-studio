@@ -20,3 +20,30 @@
 .keys.vertical .pkey .keylabel{position:static;font-size:.9rem;font-weight:700}
 .keys.vertical .pkey .num{position:absolute;bottom:auto;right:64px}
 .keys.vertical .pkey.black .num{right:48px}
+/* No long-press menu, text selection or scrolling on keys; show which keys are held. */
+.pkey{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none;-webkit-tap-highlight-color:transparent}
+.pkey.pressed{filter:brightness(.82);box-shadow:inset 0 0 0 3px var(--accent)}
+.fret{border-left:0;border-bottom:0;border-radius:0;padding:0;min-height:0;width:100%;color:inherit;font:inherit;cursor:pointer;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:pan-x;-webkit-tap-highlight-color:transparent}
+.fret.pressed i{transform:scale(1.25);opacity:1;box-shadow:0 0 0 3px var(--accent)}
+.fret.pressed i.empty{background:#e8dcc6;width:14px;height:14px}
+.keys.vertical .pkey{touch-action:pan-y}
+.keys:not(.vertical) .pkey{touch-action:pan-x}
+.fretboard.vertical{min-width:0;width:100%;grid-template-columns:30px repeat(6,1fr);margin-top:12px;direction:ltr}
+.fretboard.vertical .fg-head{text-align:center;font-weight:700;padding-bottom:4px}
+.fretboard.vertical .fg-head small{display:block;font-size:.65rem;color:var(--muted);font-weight:400}
+.fretboard.vertical .fg-num{text-align:center;font-size:.75rem;color:var(--muted)}
+.fretboard.vertical .fg-num.mark{color:var(--gold);font-weight:700}
+.fretboard.vertical .fret{height:46px;border-top:0;border-right:0;border-bottom:2px solid #bfae8c;background:linear-gradient(90deg,#5b4434,#76563a 50%,#5b4434);touch-action:pan-y}
+.fretboard.vertical .fret::before{content:"";position:absolute;left:50%;top:0;bottom:0;width:2px;background:#d8d2c4;opacity:.7}
+.fretboard.vertical .fret i{position:relative}
+.fretboard.vertical .fg-num.open+.fret,.fretboard.vertical .fg-num.open~.fret:nth-child(-n+14){border-bottom:5px solid #efe6d2}
+.fretboard.vertical .fret i.active{width:30px;height:30px;line-height:30px;font-size:12px}
+/* Result screen: large stats and full-width buttons that are easy to hit. */
+.result-view{display:flex;flex-direction:column;gap:14px;margin-top:14px}
+.result-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.result-stats .stat{background:var(--panel,#17263a);border:1px solid var(--line);border-radius:18px;padding:18px 16px;display:flex;flex-direction:column;gap:6px}
+.result-stats .stat span{color:var(--muted);font-size:.9rem}
+.result-stats .stat strong{font-size:2rem;line-height:1.1}
+.result-actions{display:flex;flex-direction:column;gap:12px}
+.result-actions .big{width:100%;min-height:68px;font-size:1.2rem;font-weight:800;border-radius:18px}
+@media (orientation:landscape){.result-actions{flex-direction:row}.result-actions .big{flex:1}}
