@@ -40,6 +40,28 @@ export class StudioAudio{
   const lp=(from,to,dur)=>{const flt=c.createBiquadFilter();flt.type='lowpass';flt.frequency.setValueAtTime(from,t);flt.frequency.exponentialRampToValueAtTime(to,t+dur);flt.connect(g);return flt;};
   const env=(peak,attack,hold,decay)=>{g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(peak*amp,t+attack);g.gain.exponentialRampToValueAtTime(Math.max(.0001,hold*amp),t+attack+decay);};
   if(name==='sawtooth')name='guitar';if(name==='triangle')name='soft';
+  if(['acoustic','nylon','clean'].includes(name)){
+   // Plucked string (Karplus-Strong): a noise burst fed back through a short delay that loses highs each pass.
+   const key=name+midi;this.pluckCache||=new Map();let buf=this.pluckCache.get(key);
+   if(!buf){const sr=c.sampleRate,len=Math.floor(sr*(name==='nylon'?2.2:3)),N=Math.max(2,Math.round(sr/f)),y=new Float32Array(len);
+    const decay=name==='nylon'?.994:name==='clean'?.997:.996,bright=name==='nylon'?.35:name==='clean'?.6:.5;
+    for(let i=0;i<N;i++)y[i]=(Math.random()*2-1)*(i<N*.5?1:.6);
+    for(let i=N;i<len;i++)y[i]=decay*((1-bright)*(y[i-N]+y[i-N-1])/2+bright*y[i-N]*.999);
+    buf=c.createBuffer(1,len,sr);buf.copyToChannel(y,0);this.pluckCache.set(key,buf);}
+   const src=c.createBufferSource();src.buffer=buf;let node=src;
+   if(name==='clean'){const ch=c.createBiquadFilter();ch.type='peaking';ch.frequency.value=2500;ch.gain.value=5;src.connect(ch);node=ch;}
+   node.connect(g);g.gain.setValueAtTime(.55*amp,t);oscs.push(src);
+   g.connect(this.master);for(const o of oscs){this.track(o,g);o.start(t);}
+   return {oscs,g};
+  }
+  if(name==='drive'){
+   // Overdriven electric: detuned saws through a soft-clipping curve and a cabinet-like low-pass.
+   const sh=c.createWaveShaper(),curve=new Float32Array(1024);for(let i=0;i<1024;i++){const x=i/511.5-1;curve[i]=Math.tanh(4*x);}sh.curve=curve;
+   const cab=c.createBiquadFilter();cab.type='lowpass';cab.frequency.value=3000;sh.connect(cab);cab.connect(g);
+   osc('sawtooth',1,.5,-6,sh);osc('sawtooth',1,.5,6,sh);osc('square',.5,.3,0,sh);env(.12,.005,.07,1.5);
+   g.connect(this.master);for(const o of oscs){this.track(o,g);o.start(t);}
+   return {oscs,g};
+  }
   if(name==='piano'){const fl=lp(Math.min(9000,f*14),Math.max(400,f*2),1.6);osc('triangle',1,.8,0,fl);osc('sine',2,.3,3,fl);osc('sine',1,.5,-4,fl);osc('sine',4,.06,0,fl);env(.32,.004,.008,3.2);}
   else if(name==='epiano'){osc('sine',1,.9);const bell=osc('sine',14,.0);bell.gain.setValueAtTime(.25,t);bell.gain.exponentialRampToValueAtTime(.0001,t+.25);osc('sine',2,.12,2);env(.3,.006,.05,2.2);}
   else if(name==='organ'){osc('sine',1,.6);osc('sine',2,.35);osc('sine',3,.2);osc('sine',4,.12);osc('sine',.5,.25);env(.2,.02,.18,.15);}
