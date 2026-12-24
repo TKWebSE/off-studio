@@ -65,11 +65,14 @@ export function bpmFromTaps(taps) {
   if(diffs.some(d=>d<150||d>3000))return null;
   return Math.min(300,Math.max(30,Math.round(60000/(diffs.reduce((s,x)=>s+x,0)/diffs.length))));
 }
+// Pads to practise: 'all', or one or more of hh / sn / kick joined with '+' (e.g. 'hh+sn').
+export const DRUM_TYPES=['all','hh','sn','kick','hh+sn','hh+kick','sn+kick'];
 export function rhythmPattern(type='all',variant='8beat') {
+ const parts=type==='all'?['hh','sn','kick']:String(type).split('+'),has=p=>parts.includes(p);
  const events=[]; for(let i=0;i<8;i++){
-  if(type==='all'||type==='hh') events.push({pad:'hh',step:i});
-  if((type==='all'||type==='sn')&&(variant==='half'?i===4:i===2||i===6))events.push({pad:'sn',step:i});
-  if((type==='all'||type==='kick')&&(i===0||i===4))events.push({pad:'kick',step:i});
+  if(has('hh')) events.push({pad:'hh',step:i});
+  if(has('sn')&&(variant==='half'?i===4:i===2||i===6))events.push({pad:'sn',step:i});
+  if(has('kick')&&(i===0||i===4))events.push({pad:'kick',step:i});
  } return events;
 }
 export function expectedHits(bpm,bars=2,type='all',variant='8beat'){
