@@ -47,3 +47,5 @@
 .result-actions{display:flex;flex-direction:column;gap:12px}
 .result-actions .big{width:100%;min-height:68px;font-size:1.2rem;font-weight:800;border-radius:18px}
 @media (orientation:landscape){.result-actions{flex-direction:row}.result-actions .big{flex:1}}
+.hero{position:relative}
+.hero .gear{position:absolute;top:10px;right:10px;z-index:3}
