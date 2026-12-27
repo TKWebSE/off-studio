@@ -216,11 +216,95 @@ function render(){
  root.insertAdjacentHTML('afterbegin','<aside class="panel warning" id="pendingRecord" hidden><div class="row spread"><span></span><button id="recoverRecord">最後の保存まで復元</button></div></aside>');root.insertAdjacentHTML('afterbegin','<aside class="panel warning" id="pendingOutcomes" hidden><div class="row spread"><span></span><button id="retryOutcomes">再保存</button></div></aside>');click('retryOutcomes',()=>flushOutcome());pendingOutcomes();click('recoverRecord',()=>recover());click('backHome',()=>navigate('home'));click('toggleTimer',()=>{if(active){userPaused=true;void stopTimer();}else{userPaused=false;idlePaused=false;void startTimer();}});click('finishPractice',()=>finishPractice());updateTimer();pendingInfo();saveState();
 }
 function resumeDetail(s){return s==='metro'?names[metroInstrument]+'・'+metroMenu+'・'+metroPref().bpm+' BPM':s==='piano'?C.NOTES[pianoRoot]+C.CHORD_LABEL[pianoChord]+(pianoArp?'・アルペジオ':''):s==='guitar'?C.NOTES[guitarRoot]+'・'+guitarShape+'型':s==='sight'?({treble:'ト音',bass:'ヘ音',mix:'まぜる'})[quizClef]:s==='drums'?drumBpm+' BPM':'';}
+const routineKey = prefix+'routine';
+let routineDay;
+function mountRoutine() {
+  const panel = document.createElement('section');
+  panel.className = 'panel routine';
+  root.querySelector('.home-hero').after(panel);
+  const instruments = ['guitar','piano','drums'].map(key => [key,names[key]]);
+  const choices = key => MENU_LABELS[key].map(v => [v,v]);
+  panel.innerHTML = '<div class="row"><h2>今日やること</h2><strong id="plan-count"></strong></div>'+
+    '<div id="plan-list"></div><details><summary>＋ 練習を追加</summary><form class="row">'+
+    select('plan-instrument','楽器',instruments,'guitar')+
+    select('plan-menu','練習メニュー',choices('guitar'),'クロマチック')+
+    '<label class="field">目安（分）<input type="number" required min="1" max="180" value="10"></label>'+
+    '<button class="primary">登録</button></form></details>'+
+    '<small class="muted">毎日 午前4時（日本時間）に完了チェックをリセット</small>';
+  const list = panel.querySelector('#plan-list');
+  const details = panel.querySelector('details');
+  const instrument = panel.querySelector('#plan-instrument');
+  const menu = panel.querySelector('#plan-menu');
+  instrument.onchange = () => menu.replaceChildren(...choices(instrument.value).map(([v])=>new Option(v,v)));
+  const today = () => C.dayKey(Date.now());
+  function current() {
+    return C.dailyPlan(read(routineKey,[]), today(), MENU_LABELS);
+  }
+  function save(rows) {
+    if (!write(routineKey,rows)) return false;
+    draw();
+    return true;
+  }
+  function draw() {
+    routineDay = today();
+    const {rows,next} = current();
+    const completed = rows.filter(r=>r.done).length;
+    panel.querySelector('#plan-count').textContent = rows.length ? completed+' / '+rows.length+' 完了' : '';
+    list.innerHTML = (!rows.length ? '<p>毎日続けたい練習を登録しよう。</p>' :
+      next < 0 ? '<p>今日の練習はすべて完了！</p>' : '') + rows.map((r,i)=>{
+      const label = names[r.instrument]+'・'+r.menu+' '+r.minutes+'分';
+      return '<div class="plan-item"><label><input type="checkbox" '+(r.done?'checked':'')+'>'+
+        '<span>'+(i===next?'<small>次にやること</small>':'')+label+'</span></label>'+
+        '<button aria-label="'+label+'を始める">始める</button><button aria-label="'+label+'を削除">削除</button></div>';
+    }).join('');
+    list.querySelectorAll('.plan-item').forEach((el,i)=>{
+      const item = rows[i];
+      const box = el.querySelector('input');
+      const [start,remove] = el.querySelectorAll('button');
+      box.onchange = () => {
+        if (routineDay !== today()) return draw();
+        item.done = box.checked ? today() : null;
+        if (!save(rows)) draw();
+        list.querySelectorAll('input')[i]?.focus({preventScroll:true});
+      };
+      start.onclick = () => {
+        metroInstrument = metroData.lastInstrument = item.instrument;
+        metroMenu = metroPref().lastMenu = item.menu;
+        taps = [];
+        saveMetro();
+        navigate('metro');
+      };
+      remove.onclick = () => {
+        if (confirm(names[item.instrument]+'・'+item.menu+'を毎日の予定から削除しますか？ 練習記録は残ります。'))
+          save(rows.filter((_,index)=>index!==i));
+      };
+    });
+  }
+  details.open = !current().rows.length;
+  panel.querySelector('form').onsubmit = e => {
+    e.preventDefault();
+    const minutes = panel.querySelector('input[type=number]').valueAsNumber;
+    if (save([...current().rows,{instrument:instrument.value,menu:menu.value,minutes,done:null}]))
+      details.open = false;
+  };
+  panel.refreshPlan = draw;
+  draw();
+}
+function refreshPlanDay() {
+  if (screen==='home' && routineDay!==C.dayKey(Date.now())) root.querySelector('.routine')?.refreshPlan();
+}
+setInterval(refreshPlanDay,1000);
+document.addEventListener('visibilitychange',refreshPlanDay);
+window.addEventListener('storage',e=>{
+  if (e.key===routineKey) root.querySelector('.routine')?.refreshPlan();
+});
+
 function home(){
  queueMicrotask(()=>click('settings',()=>navigate('settings')));
  const data=weekData(),total=Object.values(data.days).reduce((s,n)=>s+n,0);
  const cards=[['piano','コードと鍵盤'],['guitar','CAGED・指板'],['sight','五線譜を読む'],['ear','耳で音を当てる'],['drums','リズムを叩く']];
  root.innerHTML='<section class="panel hero home-hero"><button id="settings" class="icon gear" aria-label="設定">⚙</button><div><div class="eyebrow">YOUR PRACTICE ROOM</div><h1>今日も、音を楽しもう。</h1><div class="practice-total"><span>最近7日間の練習</span><strong>'+showMinutes(total)+'</strong><span class="practice-caption">小さな積み重ねを、音に。</span></div><button class="primary" id="resume">前回の続き '+ESC(names[PRAC.includes(last)?last:'metro'])+'<small class="resume-detail">'+ESC(resumeDetail(PRAC.includes(last)?last:'metro'))+'</small> →</button></div>'+mascot('reactions/welcome')+'</section><div class="home-section"><div class="eyebrow">PRACTICE MENU</div><h2>楽器・実技</h2><p class="muted">今日は何を練習する？</p></div><div class="grid practice-grid">'+cards.map(([id,sub])=>'<button class="menu-card" data-open="'+id+'"><div><strong>'+names[id]+'</strong><small>'+sub+'</small><small>7日間 '+showMinutes(data.domains[id]?.ms||0)+'</small></div>'+mascot('menus/'+menus[id],'')+'</button>').join('')+'<button class="menu-card" data-open="metro"><div><strong>メトロノーム</strong><small>毎日の基礎練習</small></div>'+mascot('menus/metronome','')+'</button></div><section class="panel"><h2>練習を、続けやすく。</h2><p class="muted">ログイン不要。データはこの端末だけに保存されます。練習画面を開くと練習時間を自動で記録します（右上の ● をタップで一時停止）。</p></section>';
+ mountRoutine();
  click('resume',()=>navigate(PRAC.includes(last)?last:'metro'));root.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>navigate(b.dataset.open));
 }
 function metro(){
