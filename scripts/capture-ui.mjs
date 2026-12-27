@@ -120,6 +120,8 @@ try {
         await until(() => evaluate("!!document.querySelector('#tempo') && !!document.querySelector('#playMetro')"), 'metro');
         await wait(250);
         assert.ok(await evaluate("document.querySelector('#playMetro').textContent.includes('再生')"));
+        const playVisible = await evaluate("document.querySelector('#playMetro').getBoundingClientRect().bottom < innerHeight - 70");
+        assert.ok(playVisible, 'Main playback control must be visible above bottom navigation');
         await capture('offstudio-after-metro-' + size);
       }
     }

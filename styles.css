@@ -238,6 +238,7 @@ body.stage main{padding:max(6px,env(safe-area-inset-top)) max(12px,env(safe-area
 
 /* Dark studio — shared surface tokens, not instrument geometry or audio timing. */
 :root {
+  font-family: system-ui, -apple-system, "Noto Sans JP", "Noto Sans CJK JP", "Hiragino Sans", "Yu Gothic", sans-serif;
   color: #eff4fa;
   background: #0b111a;
   --panel: #192331;
@@ -346,6 +347,7 @@ button.menu-card {
 .tempo-display .tempo { color: #b1f6e8; text-shadow: 0 0 24px #8de9dc31; }
 .tempo-display #tap { min-width: 66px; font-weight: 800; }
 .metro-panel > .row { margin: 10px 0; }
+.metro-panel #playMetro { margin-bottom: 12px; min-height: 50px; }
 .result-stats .stat { background: #192838; border-color: #51677b; box-shadow: inset 0 1px #fff1; }
 .result-stats .stat strong { color: #b1f6e8; font-variant-numeric: tabular-nums; }
 .sheet,.seg,.drum-status,.seq { border-color: #405267; }
