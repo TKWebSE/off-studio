@@ -372,3 +372,35 @@ button.menu-card {
 @media(prefers-reduced-motion:reduce) {
   button,select,.filebtn { transition:none!important; }
 }
+
+/* Dark glass, 12/27: the shared reference (Liquid Glass UI) reads as a lit top edge,
+   a soft sheen and a shaded underside. Static gradients only: no blur, no animation. */
+:root {
+  --glass-edge: #ffffff2e;
+  --glass-sheen: linear-gradient(180deg, #ffffff14, #ffffff00 42%);
+  --glass-depth: 0 1px 0 #00000059;
+}
+.panel,.card {
+  border-top-color: #7a92a8;
+  box-shadow: 0 14px 32px #0006, inset 0 1px var(--glass-edge), inset 0 -1px #0000004d;
+}
+button:where(:not(.pkey,.fret,.drum,.primary,.on,.right,.wrongpick,.calpad,.pads button)), select, .filebtn {
+  background-image: var(--glass-sheen);
+  box-shadow: inset 0 1px var(--glass-edge), var(--glass-depth);
+}
+button.primary {
+  box-shadow: 0 4px 14px #75d8c022, inset 0 1px #ffffffd9, inset 0 -2px #4fb7a659;
+}
+button.menu-card { box-shadow: 0 8px 18px #0004, inset 0 1px var(--glass-edge), inset 0 -1px #0000004d; }
+@media (hover:hover) and (pointer:fine) {
+  button:not(.pkey):not(.fret):not(.drum):not(.calpad):not(:disabled):hover,
+  .filebtn:hover { box-shadow: inset 0 1px #ffffff47, 0 0 0 3px #8de9dc24; }
+  /* Same weight as the hover rule, so a pressed button still sinks under the pointer. */
+  button:not(.pkey):not(.fret):not(.drum):not(.calpad):not(:disabled):active {
+    box-shadow: inset 0 2px 6px #0006, inset 0 1px #00000066;
+  }
+}
+/* Pressed glass sinks: the top edge goes dark instead of lit. */
+button:where(:not(.pkey,.fret,.drum,.calpad,.pads button)):not(:disabled):active {
+  box-shadow: inset 0 2px 6px #0006, inset 0 1px #00000066;
+}
