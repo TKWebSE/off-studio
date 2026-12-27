@@ -171,3 +171,12 @@ export function liveJudge(expected,used,pad,time,offset=0,tolerance=110){
  used.add(best);const error=t-expected[best].time;
  return {status:Math.abs(error)<=45?'good':error<0?'early':'late',error,index:best};
 }
+export function dailyPlan(items, day, menus) {
+  const rows = Array.isArray(items) ? items.filter(item =>
+    item && typeof item.instrument === 'string' &&
+    Object.hasOwn(menus, item.instrument) && menus[item.instrument].includes(item.menu) &&
+    Number.isInteger(item.minutes) && item.minutes >= 1 && item.minutes <= 180
+  ).map(({instrument, menu, minutes, done}) =>
+    ({instrument, menu, minutes, done: done === day ? day : null})) : [];
+  return {rows, next: rows.findIndex(row => !row.done)};
+}
