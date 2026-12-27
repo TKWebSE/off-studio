@@ -1,0 +1,38 @@
+name: Web checks
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --check src/app.js
+      - run: node --check sw.js
+      - run: npm test
+      - run: npm run build:web
+      - name: Install Japanese fonts for screenshot runner only
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends fonts-noto-cjk
+          fc-match -f '%{family}\n' 'Noto Sans CJK JP' | grep -i 'Noto Sans CJK JP'
+      - name: Render desktop and mobile UI with synthetic records
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/offstudio-before"
+          git archive "$BASE_SHA" | tar -x -C "$RUNNER_TEMP/offstudio-before"
+          node scripts/capture-ui.mjs "$RUNNER_TEMP/offstudio-before" "$PWD" "$RUNNER_TEMP/offstudio-ui"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: offstudio-dark-studio-ui
+          path: ${{ runner.temp }}/offstudio-ui/*.png
+          if-no-files-found: error
+          retention-days: 7
