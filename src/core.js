@@ -67,8 +67,14 @@ export function bpmFromTaps(taps) {
 }
 // Pads to practise: 'all', or one or more of hh / sn / kick joined with '+' (e.g. 'hh+sn').
 export const DRUM_TYPES=['all','hh','sn','kick','hh+sn','hh+kick','sn+kick'];
+// One mask per eighth note. Bits 0, 1 and 2 represent hi-hat, snare and kick.
+export function validGrid(grid) {
+ return Array.isArray(grid) && grid.length===8 && Array.from(grid).every(n=>Number.isInteger(n)&&n>=0&&n<=7) && grid.some(Boolean);
+}
 export function rhythmPattern(type='all',variant='8beat') {
  const parts=type==='all'?['hh','sn','kick']:String(type).split('+'),has=p=>parts.includes(p);
+ if(validGrid(variant)) return variant.flatMap((mask,step)=>
+   ['hh','sn','kick'].flatMap((pad,i)=>has(pad)&&(mask & (1<<i))?[{pad,step}]:[]));
  const events=[]; for(let i=0;i<8;i++){
   if(has('hh')) events.push({pad:'hh',step:i});
   if(has('sn')&&(variant==='half'?i===4:i===2||i===6))events.push({pad:'sn',step:i});
