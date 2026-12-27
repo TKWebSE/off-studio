@@ -235,3 +235,138 @@ body.stage .fretboard .fg-head.mark{color:var(--gold);font-weight:700}
 .land-controls.one-row .quiz-q{white-space:nowrap}
 /* keep clear of rounded corners / system bars */
 body.stage main{padding:max(6px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+
+/* Dark studio — shared surface tokens, not instrument geometry or audio timing. */
+:root {
+  color: #eff4fa;
+  background: #0b111a;
+  --panel: #192331;
+  --line: #405267;
+  --accent: #8de9dc;
+  --gold: #ffd68c;
+  --muted: #b4c4d6;
+  --studio-bg: #0b111a;
+  --studio-surface: #1b2939;
+  --studio-glass: linear-gradient(145deg, #243546e8, #172130f5 58%, #14202df2);
+  --studio-shadow: 0 14px 32px #0006, inset 0 1px #edf8ff12;
+  --studio-radius: 22px;
+}
+body, body.stage-turned main {
+  background: radial-gradient(ellipse at 13% 0%, #1c414c80, transparent 48%),
+              radial-gradient(ellipse at 96% 20%, #38345755, transparent 48%),
+              var(--studio-bg);
+}
+main { padding-top: 16px; }
+.panel,.card {
+  background: var(--studio-glass);
+  border-radius: var(--studio-radius);
+  box-shadow: var(--studio-shadow);
+}
+button:where(:not(.pkey,.fret,.drum,.primary,.on,.right,.wrongpick,.calpad,.pads button)), select, input[type=number], .filebtn {
+  background-color: var(--studio-surface);
+  box-shadow: inset 0 1px #fff0;
+}
+button.primary {
+  background: linear-gradient(135deg, #bcfff0, #80dacc);
+  color: #092b2e;
+  border-color: #a7f3e3;
+  box-shadow: 0 4px 14px #75d8c022, inset 0 1px #efffffa6;
+}
+button.on,.seg button.on { background: #8de9dc; color: #10252b; border-color: #c4fff5; }
+button.primary .resume-detail { color: #16474a; }
+button:where(:not(.pkey,.fret,.drum,.calpad,.pads button)) {
+  transition: border-color .16s ease, box-shadow .16s ease, filter .16s ease;
+}
+@media (hover:hover) and (pointer:fine) {
+  button:not(.pkey):not(.fret):not(.drum):not(.calpad):not(:disabled):hover,
+  .filebtn:hover { border-color: var(--accent); filter: brightness(1.08); }
+}
+button:where(:not(.pkey,.fret,.drum,.calpad,.pads button)):not(:disabled):active {
+  filter: brightness(.86);
+  box-shadow: inset 0 2px 6px #0006;
+}
+button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible {
+  outline: 3px solid var(--gold); outline-offset: 3px;
+}
+button:disabled { opacity: .52; filter: none; cursor: not-allowed; }
+.nav {
+  background: #111c2af5;
+  border-top-color: #496175;
+  box-shadow: 0 -8px 28px #0004;
+}
+.nav button { background: transparent!important; color: var(--muted); border: 1px solid transparent!important; }
+.nav button.on { background: #273e48!important; color: #b8fff2; border-color: #5b9b98!important; }
+.nav button.on span { color: var(--accent); }
+.eyebrow { color: #9bdfd9; letter-spacing: .16em; font-size: .73rem; }
+.hero.home-hero {
+  min-height: 252px;
+  background: radial-gradient(ellipse at 91% 18%, #82d9d620, transparent 40%),
+    linear-gradient(125deg, #2d4353, #1a293a 55%, #25283d);
+  padding: clamp(20px, 4vw, 35px);
+  border-color: #678b9e;
+}
+.home-hero > div { flex: 1; min-width: 0; z-index: 1; }
+.home-hero .mascot { width: clamp(135px,21vw,220px); max-width: 36%; margin: 0 9px -8px 12px; filter: drop-shadow(0 12px 18px #0006); }
+.home-hero .gear { background: #263849; border-color: #6c8a9e; min-width: 44px; min-height: 44px; padding: 5px 10px; }
+.practice-total { display: flex; flex-direction: column; gap: 3px; margin: 16px 0; }
+.practice-total span { color: var(--muted); font-size: .83rem; font-weight: 600; }
+.practice-total strong { font-size: clamp(2.1rem, 6vw, 3.25rem); color: var(--accent); font-weight: 760; line-height: 1.12; letter-spacing: -.045em; font-variant-numeric: tabular-nums; }
+.practice-total .practice-caption { font-weight: 400; font-size: .8rem; }
+.home-section { margin: 28px 0 14px; }
+.home-section h2 { font-size: 1.28rem; margin: 4px 0; }
+.home-section p { margin: 0; font-size: .87rem; }
+.practice-grid { gap: 14px; }
+button.menu-card {
+  background: radial-gradient(ellipse at 90% 100%, #749aaf19 0%, transparent 60%), linear-gradient(135deg,#253746,#182331 70%);
+  border: 1px solid #51667a;
+  border-radius: 18px;
+  min-height: 144px;
+  box-shadow: 0 8px 18px #0004, inset 0 1px #fff1;
+  position: relative;
+}
+.menu-card strong { font-size: 1.08rem; font-weight: 760; }
+.menu-card small { color: var(--muted); font-size: .77rem; line-height: 1.45; }
+.menu-card img { filter: drop-shadow(0 4px 7px #0005); }
+.menu-card[data-open=piano] { border-top-color: #a1b6dc; }
+.menu-card[data-open=guitar] { border-top-color: #c8aa79; }
+.menu-card[data-open=sight] { border-top-color: #9bbfe3; }
+.menu-card[data-open=ear] { border-top-color: #ac9cdc; }
+.menu-card[data-open=drums] { border-top-color: #c58f9b; }
+.menu-card[data-open=metro] { border-top-color: #8de9dc; }
+.chip { background: #234346!important; border-color: #609d9a!important; }
+.chip.paused { background: #233040!important; border-color: #607387!important; }
+.tempo-display {
+  margin: 16px 0 22px;
+  padding: 28px 12px 24px;
+  border: 1px solid #455d72;
+  border-radius: 22px;
+  background: radial-gradient(ellipse at 50% 8%, #2c696b46, transparent 65%), #101b28;
+  box-shadow: inset 0 8px 24px #0005;
+}
+.tempo-display .tempo { color: #b1f6e8; text-shadow: 0 0 24px #8de9dc31; }
+.tempo-display #tap { min-width: 66px; font-weight: 800; }
+.metro-panel > .row { margin: 10px 0; }
+.result-stats .stat { background: #192838; border-color: #51677b; box-shadow: inset 0 1px #fff1; }
+.result-stats .stat strong { color: #b1f6e8; font-variant-numeric: tabular-nums; }
+.sheet,.seg,.drum-status,.seq { border-color: #405267; }
+.bar { background: linear-gradient(#a1f5e8,#418b9b); }
+@media(max-width:680px) {
+  main { padding-top: 10px; }
+  .hero.home-hero { min-height: 225px; padding: 20px 16px; }
+  .home-hero .mascot { max-width: 30%; min-width: 0; margin-right: 0; }
+  .home-hero h1 { font-size: 1.68rem; padding-right: 36px; }
+  .practice-grid { gap: 9px; }
+  button.menu-card { min-height: 108px; grid-template-columns: minmax(0,1fr) 47px; }
+  .menu-card img { width: 47px; }
+  .menu-card strong { font-size: .92rem; }
+  .menu-card small { font-size: .72rem; }
+  .home-section { margin-top: 20px; }
+  .tempo-display { margin-top: 14px; padding: 22px 7px; }
+}
+@media(max-width:350px) {
+  button.menu-card { grid-template-columns: 1fr; }
+  .home-hero h1 { padding-right: 28px; }
+}
+@media(prefers-reduced-motion:reduce) {
+  button,select,.filebtn { transition:none!important; }
+}
