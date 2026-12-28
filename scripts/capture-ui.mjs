@@ -136,5 +136,6 @@ try {
   base.server.closeAllConnections();
   change.server.closeAllConnections();
   await Promise.all([new Promise(ok => base.server.close(ok)), new Promise(ok => change.server.close(ok))]);
-  await rm(profile, { recursive: true, force: true });
+  // Chromium helpers may still flush profile files just after the parent exits.
+  await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 150 });
 }

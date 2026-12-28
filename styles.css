@@ -423,3 +423,32 @@ button:where(:not(.pkey,.fret,.drum,.calpad,.pads button)):not(:disabled):active
   .plan-item label { flex-basis: 100%; }
   .plan-item button { flex: 1; }
 }
+
+.beat-editor {
+  background: #192331; color: #eff4fa; border: 1px solid #536578;
+  width: min(510px,96vw); padding: 14px; border-radius: 20px; max-height: 92dvh;
+}
+.beat-editor::backdrop { background: #050a12cc; }
+.beat-editor h2,.beat-editor p { margin: 4px 0 10px; }
+.beat-editor p { color: #b4c4d6; font-size: .88rem; }
+.beat-editor fieldset { margin: 0 0 12px; padding: 0; min-width: 0; border: 0; }
+.beat-editor legend { margin-bottom: 5px; font-weight: bold; }
+.beat-editor fieldset div { display: grid; grid-template-columns: repeat(8,minmax(0,1fr)); gap: 4px; }
+.beat-editor fieldset button { padding: 0; min-width: 0; min-height: 46px; border-radius: 9px; }
+.beat-editor button[aria-pressed=true] { background: #8de9dc; color: #092728; border-color: #cafff8; font-weight: bold; text-decoration: underline; }
+.beat-editor .row { justify-content: space-between; margin-bottom: 10px; }
+
+.beat-editor .resolution { display: flex; gap: 8px; margin: 8px 0; }
+.beat-editor .resolution button { flex: 1; min-height: 44px; padding-inline: 4px; }
+.beat-editor fieldset button { touch-action: manipulation; }
+.beat-editor fieldset button:nth-child(4n+1) { border-left: 2px solid #ffd68c; }
+.seq.sixteenths { grid-template-columns: 24px repeat(16,minmax(0,1fr)); gap: 2px; padding-inline: 4px; }
+.seq.sixteenths .seq-head { font-size: 11px; }
+.seq.sixteenths .seq-head:nth-child(4n+2) { color: #ffd68c; }
+@media (max-width: 420px) {
+  .beat-editor { padding: 10px; max-width: 98vw; }
+  .beat-editor fieldset div { gap: 3px; }
+  .beat-editor fieldset button { min-height: 44px; }
+  .beat-editor fieldset { margin-bottom: 6px; }
+  .beat-editor .field { min-width: 0; }
+}

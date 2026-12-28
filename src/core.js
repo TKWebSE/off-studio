@@ -67,8 +67,17 @@ export function bpmFromTaps(taps) {
 }
 // Pads to practise: 'all', or one or more of hh / sn / kick joined with '+' (e.g. 'hh+sn').
 export const DRUM_TYPES=['all','hh','sn','kick','hh+sn','hh+kick','sn+kick'];
+// One mask per subdivision. Bits 0, 1 and 2 represent hi-hat, snare and kick.
+export function validGrid(grid) {
+ return Array.isArray(grid) && [8,16].includes(grid.length) && Array.from(grid).every(n=>Number.isInteger(n)&&n>=0&&n<=7) && grid.some(Boolean);
+}
+export function stepsPerBar(variant) {
+ return validGrid(variant) ? variant.length : 8;
+}
 export function rhythmPattern(type='all',variant='8beat') {
  const parts=type==='all'?['hh','sn','kick']:String(type).split('+'),has=p=>parts.includes(p);
+ if(validGrid(variant)) return variant.flatMap((mask,step)=>
+   ['hh','sn','kick'].flatMap((pad,i)=>has(pad)&&(mask & (1<<i))?[{pad,step}]:[]));
  const events=[]; for(let i=0;i<8;i++){
   if(has('hh')) events.push({pad:'hh',step:i});
   if(has('sn')&&(variant==='half'?i===4:i===2||i===6))events.push({pad:'sn',step:i});
@@ -76,13 +85,31 @@ export function rhythmPattern(type='all',variant='8beat') {
  } return events;
 }
 export function expectedHits(bpm,bars=2,type='all',variant='8beat'){
- const stepMs=30000/bpm;
- return Array.from({length:bars},(_,b)=>rhythmPattern(type,variant).map(e=>({pad:e.pad,time:(b*8+e.step)*stepMs}))).flat().sort((a,b)=>a.time-b.time);
+ const steps=stepsPerBar(variant), stepMs=240000/(steps*bpm);
+ return Array.from({length:bars},(_,b)=>rhythmPattern(type,variant).map(e=>({pad:e.pad,time:(b*steps+e.step)*stepMs}))).flat().sort((a,b)=>a.time-b.time);
+}
+// Include the gap across the bar line even in single-bar practice.
+export function padWindows(bpm,type,variant){
+ const size=stepsPerBar(variant), pattern=rhythmPattern(type,variant);
+ const windows={};
+ for(const pad of ['hh','sn','kick']){
+   const steps=pattern.filter(e=>e.pad===pad).map(e=>e.step);
+   if(!steps.length)continue;
+   const gaps=steps.map((step,i)=>(steps[i+1]??steps[0]+size)-step);
+   windows[pad]=Math.min(110,120000*Math.min(...gaps)/(size*bpm));
+ }
+ return windows;
+}
+// Preserve callers that supply a single tolerance. Shared midpoints go to
+// the earlier available note, with epsilon only for floating-point roundoff.
+function inRange(delta,pad,tolerance){
+ const limit=typeof tolerance==='number'?tolerance:tolerance[pad];
+ return Math.abs(delta)<=limit+1e-8;
 }
 export function scoreHits(expected,hits,offset=0,tolerance=110){
  const used=new Set(), adjusted=hits.map((h,i)=>({...h,time:h.time-offset,i}));
  const rows=expected.map(e=>{
-  const options=adjusted.filter(h=>h.pad===e.pad&&!used.has(h.i)&&Math.abs(h.time-e.time)<=tolerance).sort((a,b)=>Math.abs(a.time-e.time)-Math.abs(b.time-e.time));
+  const options=adjusted.filter(h=>h.pad===e.pad&&!used.has(h.i)&&inRange(h.time-e.time,e.pad,tolerance)).sort((a,b)=>Math.abs(a.time-e.time)-Math.abs(b.time-e.time));
   if(!options.length)return {...e,error:null,status:'miss'};
   const h=options[0];used.add(h.i);const error=h.time-e.time;
   return {...e,error,status:Math.abs(error)<=45?'good':error<0?'early':'late'};
@@ -169,7 +196,7 @@ export function analyze(records, now = Date.now(), days = 30) {
 // `used` is a Set of expected indices already taken; it is updated.
 export function liveJudge(expected,used,pad,time,offset=0,tolerance=110){
  const t=time-offset;let best=-1;
- expected.forEach((e,i)=>{if(e.pad===pad&&!used.has(i)&&Math.abs(t-e.time)<=tolerance&&(best<0||Math.abs(t-e.time)<Math.abs(t-expected[best].time)))best=i;});
+ expected.forEach((e,i)=>{if(e.pad===pad&&!used.has(i)&&inRange(t-e.time,pad,tolerance)&&(best<0||Math.abs(t-e.time)<Math.abs(t-expected[best].time)-1e-8))best=i;});
  if(best<0)return {status:'extra',error:null,index:-1};
  used.add(best);const error=t-expected[best].time;
  return {status:Math.abs(error)<=45?'good':error<0?'early':'late',error,index:best};

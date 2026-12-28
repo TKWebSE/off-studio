@@ -134,7 +134,112 @@ const GUITAR_TONES={acoustic:'アコギ',nylon:'ナイロン弦',clean:'エレ�
 // In landscape the screen is already wide, so the keyboard is always horizontal there.
 const portrait=matchMedia('(orientation: portrait)');portrait.addEventListener?.('change',()=>{if(['piano','guitar'].includes(screen)||screen==='drums'&&!drumSession)render();});
 const PIANO_TONES={piano:'ピアノ',epiano:'エレピ',organ:'オルガン',synth:'シンセ',soft:'やわらか'};
-const STATE_RULES={pianoRoot:v=>Number.isInteger(v)&&v>=0&&v<12,pianoChord:v=>Object.hasOwn(C.CHORDS,v),pianoArp:v=>typeof v==='boolean',pianoVertical:v=>typeof v==='boolean',pianoTone:v=>Object.hasOwn(PIANO_TONES,v),pianoMode:v=>['learn','quiz'].includes(v),guitarTone:v=>Object.hasOwn(GUITAR_TONES,v),guitarWindow:v=>[0,12].includes(v),pianoQuizType:v=>['note','chord'].includes(v),guitarMode:v=>['learn','quiz'].includes(v),guitarVertical:v=>typeof v==='boolean',guitarRoot:v=>Number.isInteger(v)&&v>=0&&v<12,guitarShape:v=>C.SHAPES.includes(v),guitarDegrees:v=>typeof v==='boolean',dictRoot:v=>Number.isInteger(v)&&v>=0&&v<12,dictType:v=>Object.hasOwn(C.CHORDS,v),drumBpm:v=>Number.isInteger(v)&&v>=40&&v<=180,drumType:v=>C.DRUM_TYPES.includes(v),drumVariant:v=>['8beat','half'].includes(v),drumBars:v=>[1,2].includes(v),quizClef:v=>['treble','bass','mix'].includes(v),quizRange:v=>['staff','ledger'].includes(v),quizLimit:v=>[0,5,10,20].includes(v),quizAcc:v=>['none','with'].includes(v),earRange:v=>['mid','wide'].includes(v),earWave:v=>['triangle','sine','square'].includes(v),earReplays:v=>[0,1,3].includes(v),earAutoRef:v=>typeof v==='boolean'};
+const slots = ['custom1','custom2','custom3'];
+const beatKey = slot => prefix+'beat.'+slot;
+const beats = new Map();
+for (const slot of slots) {
+  const grid = read(beatKey(slot),null);
+  if (C.validGrid(grid)) beats.set(slot,grid);
+}
+const selectedBeat = () => beats.get(drumVariant) ?? drumVariant;
+function judgeHint(){
+  const windows=C.padWindows(drumBpm,drumType,selectedBeat());
+  const narrow=DRUM_ROWS.filter(([pad])=>windows[pad]<45);
+  return narrow.length ? 'OKは最大±45ms。'+narrow.map(([pad,label])=>label+'は約±'+windows[pad].toFixed(1)+'ms').join('、')+'。' : '±45ms以内がOK。';
+}
+function beatLabels(size) {
+  return [1,2,3,4].flatMap(n=>size===16?[n,'e','&','a']:[n,'&']);
+}
+function editBeat() {
+  const dialog = document.createElement('dialog');
+  dialog.className = 'beat-editor';
+  dialog.setAttribute('aria-labelledby','beat-title');
+  const parts = [['hh','ハイハット'],['sn','スネア'],['kick','キック']];
+  let grid = Array(C.stepsPerBar(selectedBeat())).fill(0);
+  for (const {pad,step} of C.rhythmPattern('all',selectedBeat())) {
+    grid[step] |= 1 << parts.findIndex(([id])=>id===pad);
+  }
+  const target = beats.has(drumVariant) ? drumVariant : slots.find(s=>!beats.has(s)) || slots[0];
+  dialog.innerHTML = '<h2 id="beat-title">パターンを作る</h2><div class="resolution">'+
+    '<button id="grid8">8ステップ</button><button id="grid16">16ステップ</button></div>'+
+    '<p>4/4・1小節　数字は拍の頭、& は裏拍</p><div id="beatRows"></div>'+
+    '<div class="row">'+select('beatSlot','保存先',slots.map((s,i)=>[s,'自作 '+(i+1)+(beats.has(s)?'（保存済み）':'（空き）')]),target)+
+    '<button id="clearBeat">全てオフ</button></div><p role="status"></p>'+
+    '<div class="row"><button id="cancelBeat">キャンセル</button><button class="primary" id="saveBeat">保存して使う</button></div>'+
+    (beats.has(drumVariant)?'<button id="deleteBeat">編集中の自作 '+(slots.indexOf(drumVariant)+1)+' を削除</button>':'');
+  root.append(dialog);
+  const status = dialog.querySelector('[role=status]');
+  const rows = dialog.querySelector('#beatRows');
+  function drawGrid() {
+    const labels = beatLabels(grid.length);
+    for (const size of [8,16]) {
+      const button = dialog.querySelector('#grid'+size);
+      button.setAttribute('aria-pressed',String(size===grid.length));
+      button.onclick = () => {
+        if(size===grid.length)return;
+        if(size===8 && grid.some((v,i)=>i%2 && v) &&
+          !confirm('8ステップでは e・a の音が編集画面から消えます。保存済みの内容は上書きするまで変わりません。切り替えますか？'))return;
+        grid = size===16 ? grid.flatMap(v=>[v,0]) : grid.filter((_,i)=>i%2===0);
+        drawGrid();
+      };
+    }
+    rows.innerHTML = parts.map(([,label])=>'<fieldset><legend>'+label+'</legend><div>'+
+      labels.map((mark,j)=>'<button aria-label="'+label+' '+(1+Math.floor(j*4/grid.length))+'拍目 '+(typeof mark==='number'?'表':mark)+'">'+mark+'</button>').join('')+
+      '</div></fieldset>').join('');
+    rows.querySelectorAll('button').forEach((button,n)=>button.onclick=()=>{
+      grid[n%grid.length] ^= 1<<Math.floor(n/grid.length);
+      update();
+    });
+    update();
+  }
+  function update() {
+    rows.querySelectorAll('button').forEach((button,n)=>{
+      const on=grid[n%grid.length] & (1<<Math.floor(n/grid.length));
+      button.setAttribute('aria-pressed',String(!!on));
+    });
+    const valid=C.validGrid(grid);
+    dialog.querySelector('#saveBeat').disabled = !valid;
+    status.textContent = valid ? 'この端末に保存します。' : '1つ以上のマスをオンにしてください。';
+  }
+  click('clearBeat',()=>{grid.fill(0);update();});
+  click('cancelBeat',()=>dialog.close());
+  const source=drumVariant;
+  if(beats.has(source))click('deleteBeat',()=>{
+    if(!confirm('自作 '+(slots.indexOf(source)+1)+' を削除し、編集を終了しますか？ 過去の判定記録は残ります。'))return;
+    try {
+      localStorage.removeItem(beatKey(source));
+    } catch {
+      status.textContent='削除できませんでした。端末の設定を確認してください。';
+      return;
+    }
+    beats.delete(source);
+    drumVariant='8beat';
+    drumType='all';
+    drumResult=null;
+    dialog.close();
+    render();
+  });
+  click('saveBeat',()=>{
+    const slot = dialog.querySelector('#beatSlot').value;
+    if (!slots.includes(slot) || !C.validGrid(grid)) return;
+    if (beats.has(slot) && !confirm('自作 '+(slots.indexOf(slot)+1)+' を上書きしますか？')) return;
+    if (!write(beatKey(slot),grid)) {
+      status.textContent='保存できませんでした。端末の空き容量を確認してください。';
+      return;
+    }
+    beats.set(slot,grid);
+    drumVariant=slot;
+    drumType='all';
+    drumResult=null;
+    dialog.close();
+    render();
+  });
+  dialog.onclose=()=>dialog.remove();
+  drawGrid();
+  dialog.showModal();
+}
+
+const STATE_RULES={pianoRoot:v=>Number.isInteger(v)&&v>=0&&v<12,pianoChord:v=>Object.hasOwn(C.CHORDS,v),pianoArp:v=>typeof v==='boolean',pianoVertical:v=>typeof v==='boolean',pianoTone:v=>Object.hasOwn(PIANO_TONES,v),pianoMode:v=>['learn','quiz'].includes(v),guitarTone:v=>Object.hasOwn(GUITAR_TONES,v),guitarWindow:v=>[0,12].includes(v),pianoQuizType:v=>['note','chord'].includes(v),guitarMode:v=>['learn','quiz'].includes(v),guitarVertical:v=>typeof v==='boolean',guitarRoot:v=>Number.isInteger(v)&&v>=0&&v<12,guitarShape:v=>C.SHAPES.includes(v),guitarDegrees:v=>typeof v==='boolean',dictRoot:v=>Number.isInteger(v)&&v>=0&&v<12,dictType:v=>Object.hasOwn(C.CHORDS,v),drumBpm:v=>Number.isInteger(v)&&v>=40&&v<=180,drumType:v=>C.DRUM_TYPES.includes(v),drumVariant:v=>['8beat','half'].includes(v)||beats.has(v),drumBars:v=>[1,2].includes(v),quizClef:v=>['treble','bass','mix'].includes(v),quizRange:v=>['staff','ledger'].includes(v),quizLimit:v=>[0,5,10,20].includes(v),quizAcc:v=>['none','with'].includes(v),earRange:v=>['mid','wide'].includes(v),earWave:v=>['triangle','sine','square'].includes(v),earReplays:v=>[0,1,3].includes(v),earAutoRef:v=>typeof v==='boolean'};
 function stateNow(){return {pianoRoot,pianoChord,pianoArp,pianoVertical,pianoTone,pianoMode,pianoQuizType,guitarMode,guitarTone,guitarWindow,guitarVertical,guitarRoot,guitarShape,guitarDegrees,dictRoot,dictType,drumBpm,drumType,drumVariant,drumBars,quizClef,quizRange,quizLimit,quizAcc,earRange,earWave,earReplays,earAutoRef};}
 {const saved=read(K.state,{}),ok={};for(const [k,rule] of Object.entries(STATE_RULES))if(rule(saved?.[k]))ok[k]=saved[k];
  ({pianoRoot=pianoRoot,pianoChord=pianoChord,pianoArp=pianoArp,pianoVertical=pianoVertical,pianoTone=pianoTone,pianoMode=pianoMode,pianoQuizType=pianoQuizType,guitarMode=guitarMode,guitarTone=guitarTone,guitarWindow=guitarWindow,guitarVertical=guitarVertical,guitarRoot=guitarRoot,guitarShape=guitarShape,guitarDegrees=guitarDegrees,dictRoot=dictRoot,dictType=dictType,drumBpm=drumBpm,drumType=drumType,drumVariant=drumVariant,drumBars=drumBars,quizClef=quizClef,quizRange=quizRange,quizLimit=quizLimit,quizAcc=quizAcc,earRange=earRange,earWave=earWave,earReplays=earReplays,earAutoRef=earAutoRef}=ok);}
@@ -509,32 +614,40 @@ const KIT=[['crash','クラッシュ',15,20,44,'cym'],['ht','ハイタム',38,22
 const DRUM_ROWS=[['hh','HH'],['sn','SN'],['kick','BD']];
 let drumLive=null;
 function flashPad(pad,cls,ms=170){const el=root.querySelector('[data-pad="'+pad+'"]');if(!el)return;el.classList.remove(cls);void el.offsetWidth;el.classList.add(cls);clearTimeout(el['_'+cls]);el['_'+cls]=setTimeout(()=>el.classList.remove(cls),ms);}
-function markStep(i){root.querySelectorAll('.seq [data-step]').forEach(c=>c.classList.toggle('now',+c.dataset.step===i%8));}
+function markStep(i){const size=C.stepsPerBar(selectedBeat());root.querySelectorAll('.seq [data-step]').forEach(c=>c.classList.toggle('now',+c.dataset.step===i%size));}
 function popLabel(pad,text,kind){const el=root.querySelector('[data-pad="'+pad+'"]');if(!el)return;const s=document.createElement('span');s.className='pop '+kind;s.textContent=text;el.appendChild(s);setTimeout(()=>s.remove(),650);}
 // Brings the status, pattern and the whole kit into view while playing.
 function showKit(){}
 function drums(){
- const pattern=C.rhythmPattern(drumType,drumVariant),running=!!drumSession;
- const turned=false,steps=[1,'&',2,'&',3,'&',4,'&'],has=(pad,i)=>pattern.some(e=>e.pad===pad&&e.step===i);
+ const pattern=C.rhythmPattern(drumType,selectedBeat()),running=!!drumSession;
+ const turned=false,steps=beatLabels(C.stepsPerBar(selectedBeat())),has=(pad,i)=>pattern.some(e=>e.pad===pad&&e.step===i);
  const cell=(pad,i)=>'<span data-step="'+i+'" class="seq-cell '+(has(pad,i)?'on '+pad:'')+'"></span>';
  // Turned pattern: steps run bottom→top, HH/SN/BD left→right (reads normally with the phone turned right).
- const seq=turned?'<div class="seq turned" aria-label="パターン">'+[7,6,5,4,3,2,1,0].map(i=>'<span class="seq-head" data-step="'+i+'"><b>'+steps[i]+'</b></span>'+DRUM_ROWS.map(([pad])=>cell(pad,i)).join('')).join('')+'<span></span>'+DRUM_ROWS.map(([,label])=>'<span class="seq-label"><b>'+label+'</b></span>').join('')+'</div>'
-  :'<div class="seq" aria-label="パターン"><span></span>'+steps.map((n,i)=>'<span class="seq-head" data-step="'+i+'">'+n+'</span>').join('')+DRUM_ROWS.map(([pad,label])=>'<span class="seq-label">'+label+'</span>'+Array.from({length:8},(_,i)=>cell(pad,i)).join('')).join('')+'</div>';
+ const seq='<div class="seq'+(steps.length===16?' sixteenths':'')+'" aria-label="パターン"><span></span>'+
+   steps.map((n,i)=>'<span class="seq-head" data-step="'+i+'">'+n+'</span>').join('')+
+   DRUM_ROWS.map(([pad,label])=>'<span class="seq-label">'+label+'</span>'+steps.map((_,i)=>cell(pad,i)).join('')).join('')+'</div>';
  const kit='<div class="kit'+(turned?' turned':' upright')+'">'+KIT.map(([id,label,x,y,d,kind])=>'<button type="button" class="drum '+kind+(pattern.some(e=>e.pad===id)?' used':'')+(id==='kick'&&config.mascot?' has-art':'')+'" data-pad="'+id+'" style="'+(turned?'left:'+y+'%;top:'+(100-x)+'%;width:'+d+'%':'left:'+x+'%;top:'+y+'%;width:'+(d*.75)+'%')+'" aria-label="'+label+'">'+(id==='kick'&&config.mascot?mascot('menus/drums','kick-art'):'')+'<span class="drum-label">'+label+'</span></button>').join('')+'</div>';
  const status=running?(drumLive?.count?'<span class="count">'+drumLive.count+'</span>':'光ったパッドを叩いて！'):demoRunning?'お手本中：光ったパッドがその音です':'① お手本で聴いて見る → ② 「叩いて判定」';
  const live=drumLive?'<div class="live"><span class="good">OK '+drumLive.good+'</span><span class="early">早い '+drumLive.early+'</span><span class="late">遅い '+drumLive.late+'</span><span class="extra">余分 '+drumLive.extra+'</span></div>':'';
  root.innerHTML=heading('ドラム','お手本で光るパッドを覚えて、同じタイミングで叩く。')+'<section class="land-panel drum-land"><div class="drum-side">'
   +'<div class="drum-controls"><div class="bpm-step"><button id="bpmDown" aria-label="BPMを5下げる">−</button><div><strong id="bpmVal">'+drumBpm+'</strong><small>BPM</small></div><button id="bpmUp" aria-label="BPMを5上げる">＋</button></div>'
-  +'<div class="row">'+select('drumVariant','パターン',[['8beat','8ビート'],['half','ハーフタイム']],drumVariant)+select('drumType','叩くパッド',[['all','全部'],['hh','ハイハットだけ'],['sn','スネアだけ'],['kick','キックだけ'],['hh+sn','ハイハット＋スネア'],['hh+kick','ハイハット＋キック'],['sn+kick','ハイハット以外']],drumType)+select('drumBars','長さ',[[1,'1小節'],[2,'2小節']],drumBars)+'</div></div>'
+  +'<div class="row">'+select('drumVariant','パターン',[['8beat','8ビート'],['half','ハーフタイム'],...slots.flatMap((s,i)=>beats.has(s)?[[s,'自作 '+(i+1)+'・'+beats.get(s).length]]:[])],drumVariant)+select('drumType','叩くパッド',[['all','全部'],['hh','ハイハットだけ'],['sn','スネアだけ'],['kick','キックだけ'],['hh+sn','ハイハット＋スネア'],['hh+kick','ハイハット＋キック'],['sn+kick','ハイハット以外']],drumType)+select('drumBars','長さ',[[1,'1小節'],[2,'2小節']],drumBars)+'</div></div>'
+  +'<button style="order:7" id="editBeat" '+(running||demoRunning?'disabled':'')+'>パターンを作る・編集</button>'
   +'<div class="drum-actions"><button id="demo" class="big'+(demoRunning?' on':'')+'">'+(demoRunning?'■ お手本を止める':'▶ お手本')+'</button><button id="beginDrum" class="big primary'+(running?' on':'')+'">'+(running?'■ 中断':'🥁 叩いて判定')+'</button></div>'
   +'<div class="drum-status" id="drumStatus" role="status">'+status+'</div>'+live+seq
-  +'<p class="hint">4カウントのあと、光るパッドを叩きます。±45ms以内がOK。遅延補正 '+config.offset+'ms</p>'+(config.calibrated[config.output]?'':'<p class="warning">遅延補正が未計測（早い・遅いは目安）<button id="toCal">計測する</button></p>')+'</div>'+kit+'</section>'+(drumResult?drumResultHtml(drumResult):'');
+  +'<p class="hint">4カウントのあと、光るパッドを叩きます。'+judgeHint()+'遅延補正 '+config.offset+'ms</p>'+(config.calibrated[config.output]?'':'<p class="warning">遅延補正が未計測（早い・遅いは目安）<button id="toCal">計測する</button></p>')+'</div>'+kit+'</section>'+(drumResult?drumResultHtml(drumResult):'');
+ click('editBeat',editBeat);
+ if(!pattern.length && !running){
+   root.querySelector('#beginDrum').disabled=true;
+   root.querySelector('#demo').disabled=!demoRunning;
+   root.querySelector('#drumStatus').textContent='選択したパッドに音がありません。「全部」に切り替えてください。';
+ }
  click('toCal',()=>navigate('calibrate'));
- const onStep=(i,pads)=>{if(screen!=='drums')return;markStep(i);for(const p of pads)flashPad(p,'cue',Math.min(260,15000/drumBpm));};
+ const onStep=(i,pads)=>{if(screen!=='drums')return;markStep(i);for(const p of pads)flashPad(p,'cue',Math.min(260,120000/(drumBpm*C.stepsPerBar(selectedBeat()))));};
  function abortDrum(gen){if(gen!==drumPlayGen||screen!=='drums')return;stopAudio();drumLive=null;render();say('音声が停止したため、判定を中断しました。');}
  function startDemo(){
   stopAudio();drumLive=null;const gen=++drumPlayGen;demoRunning=true;render();showKit();
-  audio.loopPattern({bpm:drumBpm,getType:()=>drumType,getVariant:()=>drumVariant,onStep,onAbort:()=>abortDrum(gen)}).catch(e=>{if(gen!==drumPlayGen||screen!=='drums')return;stopAudio();render();audioError(e);});
+  audio.loopPattern({bpm:drumBpm,getType:()=>drumType,getVariant:selectedBeat,onStep,onAbort:()=>abortDrum(gen)}).catch(e=>{if(gen!==drumPlayGen||screen!=='drums')return;stopAudio();render();audioError(e);});
  }
  for(const id of ['drumVariant','drumType','drumBars','bpmDown','bpmUp','demo'])if(running)document.querySelector('#'+id).disabled=true;
  const setBpm=v=>{if(drumSession)return;drumBpm=clamp(v,40,180,drumBpm);drumResult=null;if(demoRunning)startDemo();else render();};
@@ -546,9 +659,10 @@ function drums(){
  click('beginDrum',()=>{
   if(drumSession){stopAudio();drumLive=null;render();return;}
   stopAudio();let gen=++drumPlayGen;drumResult=null;
-  const bpm=drumBpm,bars=drumBars,type=drumType,variant=drumVariant,offset=config.offset,tol=Math.min(110,Math.floor(15000/bpm));
+  const bpm=drumBpm,bars=drumBars,type=drumType,variant=selectedBeat(),offset=config.offset,tol=C.padWindows(bpm,type,variant);
+  const patternLog={variantId:drumVariant,steps:C.stepsPerBar(variant),type,bars,...(Array.isArray(variant)?{grid:[...variant]}:{})};
   const exp=C.expectedHits(bpm,bars,type,variant);
-  const session={start:null,hits:[],duration:bars*8*30000/bpm,exp,used:new Set(),tol};drumSession=session;drumLive={count:4,good:0,early:0,late:0,extra:0};render();showKit();
+  const session={start:null,hits:[],duration:bars*240000/bpm,exp,used:new Set(),tol};drumSession=session;drumLive={count:4,good:0,early:0,late:0,extra:0};render();showKit();
   const live=()=>gen===drumPlayGen&&screen==='drums'&&drumSession===session;
   audio.playPattern({bpm,bars,type,variant,countIn:4,...C.rhythmWindow(offset),onStart:t=>{if(live())session.start=t;},
     onCount:n=>{if(!live())return;drumLive.count=n;const s=root.querySelector('#drumStatus');if(s)s.innerHTML='<span class="count">'+n+'</span>';},
@@ -556,7 +670,7 @@ function drums(){
     onAbort:()=>abortDrum(gen),onFinish:()=>{
       if(!live())return;
       drumResult=C.scoreHits(exp,session.hits,offset,tol);
-      const st=k=>drumResult.rows.filter(x=>x.status===k).length;queueOutcome({id:uuid(),date:C.dayKey(Date.now()),domain:'drums',ms:0,correct:drumResult.good,count:exp.length,bpm,good:drumResult.good,early:st('early'),late:st('late'),miss:st('miss'),extras:drumResult.extras,output:config.output});drumSession=null;drumLive=null;render();
+      const st=k=>drumResult.rows.filter(x=>x.status===k).length;queueOutcome({id:uuid(),date:C.dayKey(Date.now()),domain:'drums',pattern:patternLog,ms:0,correct:drumResult.good,count:exp.length,bpm,good:drumResult.good,early:st('early'),late:st('late'),miss:st('miss'),extras:drumResult.extras,output:config.output});drumSession=null;drumLive=null;render();
       root.querySelector('.drum-result')?.scrollIntoView({behavior:'smooth',block:'start'});
     }
   }).catch(e=>{if(!live())return;stopAudio();drumLive=null;render();audioError(e);});
