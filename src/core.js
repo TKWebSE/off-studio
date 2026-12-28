@@ -88,10 +88,28 @@ export function expectedHits(bpm,bars=2,type='all',variant='8beat'){
  const steps=stepsPerBar(variant), stepMs=240000/(steps*bpm);
  return Array.from({length:bars},(_,b)=>rhythmPattern(type,variant).map(e=>({pad:e.pad,time:(b*steps+e.step)*stepMs}))).flat().sort((a,b)=>a.time-b.time);
 }
+// Include the gap across the bar line even in single-bar practice.
+export function padWindows(bpm,type,variant){
+ const size=stepsPerBar(variant), pattern=rhythmPattern(type,variant);
+ const windows={};
+ for(const pad of ['hh','sn','kick']){
+   const steps=pattern.filter(e=>e.pad===pad).map(e=>e.step);
+   if(!steps.length)continue;
+   const gaps=steps.map((step,i)=>(steps[i+1]??steps[0]+size)-step);
+   windows[pad]=Math.min(110,120000*Math.min(...gaps)/(size*bpm));
+ }
+ return windows;
+}
+// Preserve callers that supply a single tolerance. Shared midpoints go to
+// the earlier available note, with epsilon only for floating-point roundoff.
+function inRange(delta,pad,tolerance){
+ const limit=typeof tolerance==='number'?tolerance:tolerance[pad];
+ return Math.abs(delta)<=limit+1e-8;
+}
 export function scoreHits(expected,hits,offset=0,tolerance=110){
  const used=new Set(), adjusted=hits.map((h,i)=>({...h,time:h.time-offset,i}));
  const rows=expected.map(e=>{
-  const options=adjusted.filter(h=>h.pad===e.pad&&!used.has(h.i)&&Math.abs(h.time-e.time)<=tolerance).sort((a,b)=>Math.abs(a.time-e.time)-Math.abs(b.time-e.time));
+  const options=adjusted.filter(h=>h.pad===e.pad&&!used.has(h.i)&&inRange(h.time-e.time,e.pad,tolerance)).sort((a,b)=>Math.abs(a.time-e.time)-Math.abs(b.time-e.time));
   if(!options.length)return {...e,error:null,status:'miss'};
   const h=options[0];used.add(h.i);const error=h.time-e.time;
   return {...e,error,status:Math.abs(error)<=45?'good':error<0?'early':'late'};
@@ -175,7 +193,7 @@ export function analyze(records, now = Date.now(), days = 30) {
 // `used` is a Set of expected indices already taken; it is updated.
 export function liveJudge(expected,used,pad,time,offset=0,tolerance=110){
  const t=time-offset;let best=-1;
- expected.forEach((e,i)=>{if(e.pad===pad&&!used.has(i)&&Math.abs(t-e.time)<=tolerance&&(best<0||Math.abs(t-e.time)<Math.abs(t-expected[best].time)))best=i;});
+ expected.forEach((e,i)=>{if(e.pad===pad&&!used.has(i)&&inRange(t-e.time,pad,tolerance)&&(best<0||Math.abs(t-e.time)<Math.abs(t-expected[best].time)-1e-8))best=i;});
  if(best<0)return {status:'extra',error:null,index:-1};
  used.add(best);const error=t-expected[best].time;
  return {status:Math.abs(error)<=45?'good':error<0?'early':'late',error,index:best};

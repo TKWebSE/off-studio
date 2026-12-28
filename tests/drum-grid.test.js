@@ -61,3 +61,39 @@ test('4/4 guide clicks and scheduled drums match scoring over two bars',async()=
     } finally {audio.stop();}
   }
 });
+
+import {padWindows, liveJudge} from '../src/core.js';
+
+test('empty sixteenths do not change matching at 180 BPM',()=>{
+  const eight=[5,1,3,1,5,1,3,1];
+  const sixteen=eight.flatMap(mask=>[mask,0]);
+  const play=grid=>{
+    const windows=padWindows(180,'all',grid);
+    const exp=expectedHits(180,2,'all',grid);
+    const used=new Set();
+    const hits=exp.map(({pad,time},i)=>({pad,time:time+25+(i%2?-1:1)*(pad==='hh'?70:105)}));
+    const live=hits.map(h=>liveJudge(exp,used,h.pad,h.time,25,windows).status);
+    const result=scoreHits(exp,hits,25,windows);
+    assert.deepEqual(live,result.rows.map(r=>r.status));
+    assert.deepEqual(live,hits.map((_,i)=>i%2?'early':'late'));
+    return result;
+  };
+  assert.deepEqual(play(eight),play(sixteen));
+});
+
+test('shortest cyclic interval applies only to the same pad, including a midpoint',()=>{
+  const grid=[1,0,0,0,2,0,0,0,4,0,0,0,2,0,0,1];
+  const windows=padWindows(180,'all',grid);
+  assert.deepEqual(windows,{hh:1000/24,sn:110,kick:110});
+  const exp=expectedHits(180,2,'hh',grid);
+  const mid=(exp[1].time+exp[2].time)/2;
+  for(const [time,index] of [[mid,1],[mid+0.01,2]]){
+    assert.equal(liveJudge(exp,new Set(),'hh',time,0,windows).index,index);
+    const result=scoreHits(exp,[{pad:'hh',time}],0,windows);
+    assert.equal(result.good,1);
+    assert.equal(result.rows[index].status,'good');
+  }
+  assert.equal(liveJudge(exp,new Set(),'hh',42,0,windows).status,'extra');
+  assert.equal(liveJudge([{pad:'sn',time:500}],new Set(),'sn',390,0,windows).status,'early');
+  assert.equal(liveJudge([{pad:'sn',time:500}],new Set(),'sn',611,0,windows).status,'extra');
+});
