@@ -1,4 +1,4 @@
-import {freq,rhythmPattern,rampBpm} from './core.js';
+import {freq,stepsPerBar,rhythmPattern,rampBpm} from './core.js';
 export class StudioAudio{
  constructor(){ this.ctx=null;this.master=null;this.timer=null;this.active=[];this.generation=0;this.volume=.4;this.onBeat=null;this.uiTimers=[]; }
  async unlock(){
@@ -115,17 +115,20 @@ export class StudioAudio{
   notes.forEach((n,i)=>this.tone(n,c.currentTime+.035+(arp?i*.32:0),arp?.29:.6,(wave==='square'?.12:.24)/Math.sqrt(arp?1:notes.length),wave));}
  async loopPattern({bpm=80,getType,getVariant,onStep,onAbort}){
   this.stop();const id=this.generation,c=await this.unlock();if(id!==this.generation)return;
-  let next=c.currentTime+.10,index=0;const step=30/bpm;
+  let next=c.currentTime+.10,index=0;const tickLength=15/bpm;
   const tick=()=>{
    if(id!==this.generation)return;
    if(c.state!=='running'){this.stop();onAbort?.();return;}
    if(next<c.currentTime-.05)next=c.currentTime+.03;
-   while(next<c.currentTime+.10){const at=next,phase=index%8;
+   while(next<c.currentTime+.10){const at=next,variant=getVariant(),stride=16/stepsPerBar(variant);
+    // Keep a sixteenth-note clock when switching patterns during playback.
+    const phase=(index%16)/stride;
+    next+=tickLength;index++;
+    if(!Number.isInteger(phase))continue;
     // Changes are read for each scheduled step; the clock never restarts.
-    const ev=rhythmPattern(getType(),getVariant()).filter(e=>e.step===phase);
+    const ev=rhythmPattern(getType(),variant).filter(e=>e.step===phase);
     for(const e of ev)this.drum(e.pad,at);
     this.at(at,()=>{if(id===this.generation)onStep?.(phase,ev.map(e=>e.pad));});
-    next+=step;index++;
    }
   };tick();if(id===this.generation)this.timer=setInterval(tick,25);
  }
@@ -133,14 +136,14 @@ export class StudioAudio{
  // so the player hears their own hits; onStep lights the pads that should be hit.
  async playPattern({bpm=80,bars=2,type='all',variant='8beat',onFinish,onStart,onAbort,onStep,onCount,countIn=4,guide='click',leadMs=170,finishPaddingMs=120}){
   this.stop();const id=this.generation,c=await this.unlock();if(id!==this.generation)return;
-  const step=30/bpm,beat=step*2,start=c.currentTime+.25+countIn*beat+leadMs/1000;onStart?.(start);
+  const steps=stepsPerBar(variant),beat=60/bpm,step=beat*4/steps,start=c.currentTime+.25+countIn*beat+leadMs/1000;onStart?.(start);
   for(let k=0;k<countIn;k++){const t=start-(countIn-k)*beat;this.tone(k===0?88:80,t,.05,.3,'triangle');this.at(t,()=>{if(id===this.generation)onCount?.(countIn-k);});}
-  for(let b=0;b<bars;b++)for(let i=0;i<8;i++){
-   const t=start+(b*8+i)*step,ev=rhythmPattern(type,variant).filter(e=>e.step===i);
-   if(guide==='pattern')for(const e of ev)this.drum(e.pad,t,.6);else if(i%2===0)this.tone(i===0?88:76,t,.04,.14,'triangle');
-   this.at(t,()=>{if(id===this.generation)onStep?.(b*8+i,ev.map(e=>e.pad));});
+  for(let b=0;b<bars;b++)for(let i=0;i<steps;i++){
+   const t=start+(b*steps+i)*step,ev=rhythmPattern(type,variant).filter(e=>e.step===i);
+   if(guide==='pattern')for(const e of ev)this.drum(e.pad,t,.6);else if(i%(steps/4)===0)this.tone(i===0?88:76,t,.04,.14,'triangle');
+   this.at(t,()=>{if(id===this.generation)onStep?.(b*steps+i,ev.map(e=>e.pad));});
   }
-  const end=start+bars*8*step;
+  const end=start+bars*4*beat;
   this.timer=setInterval(()=>{
    if(id!==this.generation)return;
    if(c.state!=='running'){this.stop();onAbort?.();return;}

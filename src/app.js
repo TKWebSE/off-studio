@@ -142,35 +142,59 @@ for (const slot of slots) {
   if (C.validGrid(grid)) beats.set(slot,grid);
 }
 const selectedBeat = () => beats.get(drumVariant) ?? drumVariant;
+function beatLabels(size) {
+  return [1,2,3,4].flatMap(n=>size===16?[n,'e','&','a']:[n,'&']);
+}
 function editBeat() {
   const dialog = document.createElement('dialog');
   dialog.className = 'beat-editor';
   dialog.setAttribute('aria-labelledby','beat-title');
   const parts = [['hh','ハイハット'],['sn','スネア'],['kick','キック']];
-  const grid = Array(8).fill(0);
+  let grid = Array(C.stepsPerBar(selectedBeat())).fill(0);
   for (const {pad,step} of C.rhythmPattern('all',selectedBeat())) {
     grid[step] |= 1 << parts.findIndex(([id])=>id===pad);
   }
   const target = beats.has(drumVariant) ? drumVariant : slots.find(s=>!beats.has(s)) || slots[0];
-  dialog.innerHTML = '<h2 id="beat-title">パターンを作る</h2><p>1小節を8等分。光るマスで音が鳴ります。</p>'+
-    parts.map(([id,label],i)=>'<fieldset><legend>'+label+'</legend><div>'+
-      grid.map((mask,j)=>'<button aria-label="'+label+' '+(1+(j>>1))+'拍目'+(j%2?'裏':'表')+'" aria-pressed="'+!!(mask & (1<<i))+'">'+(j%2?'&':1+(j>>1))+'</button>').join('')+
-      '</div></fieldset>').join('')+
+  dialog.innerHTML = '<h2 id="beat-title">パターンを作る</h2><div class="resolution">'+
+    '<button id="grid8">8ステップ</button><button id="grid16">16ステップ</button></div>'+
+    '<p>4/4・1小節　数字は拍の頭、& は裏拍</p><div id="beatRows"></div>'+
     '<div class="row">'+select('beatSlot','保存先',slots.map((s,i)=>[s,'自作 '+(i+1)+(beats.has(s)?'（保存済み）':'（空き）')]),target)+
     '<button id="clearBeat">全てオフ</button></div><p role="status"></p>'+
     '<div class="row"><button id="cancelBeat">キャンセル</button><button class="primary" id="saveBeat">保存して使う</button></div>';
   root.append(dialog);
   const status = dialog.querySelector('[role=status]');
-  const cells = dialog.querySelectorAll('fieldset button');
-  function update() {
-    cells.forEach((button,n)=>button.setAttribute('aria-pressed',String(!!(grid[n%8] & (1<<(n>>3))))));
-    dialog.querySelector('#saveBeat').disabled = !C.validGrid(grid);
-    status.textContent = C.validGrid(grid) ? 'この端末に保存します。' : '1つ以上のマスをオンにしてください。';
-  }
-  cells.forEach((button,n)=>button.onclick=()=>{
-    grid[n%8] ^= 1<<(n>>3);
+  const rows = dialog.querySelector('#beatRows');
+  function drawGrid() {
+    const labels = beatLabels(grid.length);
+    for (const size of [8,16]) {
+      const button = dialog.querySelector('#grid'+size);
+      button.setAttribute('aria-pressed',String(size===grid.length));
+      button.onclick = () => {
+        if(size===grid.length)return;
+        if(size===8 && grid.some((v,i)=>i%2 && v) &&
+          !confirm('8ステップでは e・a の音が編集画面から消えます。保存済みの内容は上書きするまで変わりません。切り替えますか？'))return;
+        grid = size===16 ? grid.flatMap(v=>[v,0]) : grid.filter((_,i)=>i%2===0);
+        drawGrid();
+      };
+    }
+    rows.innerHTML = parts.map(([,label])=>'<fieldset><legend>'+label+'</legend><div>'+
+      labels.map((mark,j)=>'<button aria-label="'+label+' '+(1+Math.floor(j*4/grid.length))+'拍目 '+(typeof mark==='number'?'表':mark)+'">'+mark+'</button>').join('')+
+      '</div></fieldset>').join('');
+    rows.querySelectorAll('button').forEach((button,n)=>button.onclick=()=>{
+      grid[n%grid.length] ^= 1<<Math.floor(n/grid.length);
+      update();
+    });
     update();
-  });
+  }
+  function update() {
+    rows.querySelectorAll('button').forEach((button,n)=>{
+      const on=grid[n%grid.length] & (1<<Math.floor(n/grid.length));
+      button.setAttribute('aria-pressed',String(!!on));
+    });
+    const valid=C.validGrid(grid);
+    dialog.querySelector('#saveBeat').disabled = !valid;
+    status.textContent = valid ? 'この端末に保存します。' : '1つ以上のマスをオンにしてください。';
+  }
   click('clearBeat',()=>{grid.fill(0);update();});
   click('cancelBeat',()=>dialog.close());
   click('saveBeat',()=>{
@@ -189,7 +213,7 @@ function editBeat() {
     render();
   });
   dialog.onclose=()=>dialog.remove();
-  update();
+  drawGrid();
   dialog.showModal();
 }
 
@@ -568,27 +592,28 @@ const KIT=[['crash','クラッシュ',15,20,44,'cym'],['ht','ハイタム',38,22
 const DRUM_ROWS=[['hh','HH'],['sn','SN'],['kick','BD']];
 let drumLive=null;
 function flashPad(pad,cls,ms=170){const el=root.querySelector('[data-pad="'+pad+'"]');if(!el)return;el.classList.remove(cls);void el.offsetWidth;el.classList.add(cls);clearTimeout(el['_'+cls]);el['_'+cls]=setTimeout(()=>el.classList.remove(cls),ms);}
-function markStep(i){root.querySelectorAll('.seq [data-step]').forEach(c=>c.classList.toggle('now',+c.dataset.step===i%8));}
+function markStep(i){const size=C.stepsPerBar(selectedBeat());root.querySelectorAll('.seq [data-step]').forEach(c=>c.classList.toggle('now',+c.dataset.step===i%size));}
 function popLabel(pad,text,kind){const el=root.querySelector('[data-pad="'+pad+'"]');if(!el)return;const s=document.createElement('span');s.className='pop '+kind;s.textContent=text;el.appendChild(s);setTimeout(()=>s.remove(),650);}
 // Brings the status, pattern and the whole kit into view while playing.
 function showKit(){}
 function drums(){
  const pattern=C.rhythmPattern(drumType,selectedBeat()),running=!!drumSession;
- const turned=false,steps=[1,'&',2,'&',3,'&',4,'&'],has=(pad,i)=>pattern.some(e=>e.pad===pad&&e.step===i);
+ const turned=false,steps=beatLabels(C.stepsPerBar(selectedBeat())),has=(pad,i)=>pattern.some(e=>e.pad===pad&&e.step===i);
  const cell=(pad,i)=>'<span data-step="'+i+'" class="seq-cell '+(has(pad,i)?'on '+pad:'')+'"></span>';
  // Turned pattern: steps run bottom→top, HH/SN/BD left→right (reads normally with the phone turned right).
- const seq=turned?'<div class="seq turned" aria-label="パターン">'+[7,6,5,4,3,2,1,0].map(i=>'<span class="seq-head" data-step="'+i+'"><b>'+steps[i]+'</b></span>'+DRUM_ROWS.map(([pad])=>cell(pad,i)).join('')).join('')+'<span></span>'+DRUM_ROWS.map(([,label])=>'<span class="seq-label"><b>'+label+'</b></span>').join('')+'</div>'
-  :'<div class="seq" aria-label="パターン"><span></span>'+steps.map((n,i)=>'<span class="seq-head" data-step="'+i+'">'+n+'</span>').join('')+DRUM_ROWS.map(([pad,label])=>'<span class="seq-label">'+label+'</span>'+Array.from({length:8},(_,i)=>cell(pad,i)).join('')).join('')+'</div>';
+ const seq='<div class="seq'+(steps.length===16?' sixteenths':'')+'" aria-label="パターン"><span></span>'+
+   steps.map((n,i)=>'<span class="seq-head" data-step="'+i+'">'+n+'</span>').join('')+
+   DRUM_ROWS.map(([pad,label])=>'<span class="seq-label">'+label+'</span>'+steps.map((_,i)=>cell(pad,i)).join('')).join('')+'</div>';
  const kit='<div class="kit'+(turned?' turned':' upright')+'">'+KIT.map(([id,label,x,y,d,kind])=>'<button type="button" class="drum '+kind+(pattern.some(e=>e.pad===id)?' used':'')+(id==='kick'&&config.mascot?' has-art':'')+'" data-pad="'+id+'" style="'+(turned?'left:'+y+'%;top:'+(100-x)+'%;width:'+d+'%':'left:'+x+'%;top:'+y+'%;width:'+(d*.75)+'%')+'" aria-label="'+label+'">'+(id==='kick'&&config.mascot?mascot('menus/drums','kick-art'):'')+'<span class="drum-label">'+label+'</span></button>').join('')+'</div>';
  const status=running?(drumLive?.count?'<span class="count">'+drumLive.count+'</span>':'光ったパッドを叩いて！'):demoRunning?'お手本中：光ったパッドがその音です':'① お手本で聴いて見る → ② 「叩いて判定」';
  const live=drumLive?'<div class="live"><span class="good">OK '+drumLive.good+'</span><span class="early">早い '+drumLive.early+'</span><span class="late">遅い '+drumLive.late+'</span><span class="extra">余分 '+drumLive.extra+'</span></div>':'';
  root.innerHTML=heading('ドラム','お手本で光るパッドを覚えて、同じタイミングで叩く。')+'<section class="land-panel drum-land"><div class="drum-side">'
   +'<div class="drum-controls"><div class="bpm-step"><button id="bpmDown" aria-label="BPMを5下げる">−</button><div><strong id="bpmVal">'+drumBpm+'</strong><small>BPM</small></div><button id="bpmUp" aria-label="BPMを5上げる">＋</button></div>'
-  +'<div class="row">'+select('drumVariant','パターン',[['8beat','8ビート'],['half','ハーフタイム'],...slots.flatMap((s,i)=>beats.has(s)?[[s,'自作 '+(i+1)]]:[])],drumVariant)+select('drumType','叩くパッド',[['all','全部'],['hh','ハイハットだけ'],['sn','スネアだけ'],['kick','キックだけ'],['hh+sn','ハイハット＋スネア'],['hh+kick','ハイハット＋キック'],['sn+kick','ハイハット以外']],drumType)+select('drumBars','長さ',[[1,'1小節'],[2,'2小節']],drumBars)+'</div></div>'
+  +'<div class="row">'+select('drumVariant','パターン',[['8beat','8ビート'],['half','ハーフタイム'],...slots.flatMap((s,i)=>beats.has(s)?[[s,'自作 '+(i+1)+'・'+beats.get(s).length]]:[])],drumVariant)+select('drumType','叩くパッド',[['all','全部'],['hh','ハイハットだけ'],['sn','スネアだけ'],['kick','キックだけ'],['hh+sn','ハイハット＋スネア'],['hh+kick','ハイハット＋キック'],['sn+kick','ハイハット以外']],drumType)+select('drumBars','長さ',[[1,'1小節'],[2,'2小節']],drumBars)+'</div></div>'
   +'<button style="order:7" id="editBeat" '+(running||demoRunning?'disabled':'')+'>パターンを作る・編集</button>'
   +'<div class="drum-actions"><button id="demo" class="big'+(demoRunning?' on':'')+'">'+(demoRunning?'■ お手本を止める':'▶ お手本')+'</button><button id="beginDrum" class="big primary'+(running?' on':'')+'">'+(running?'■ 中断':'🥁 叩いて判定')+'</button></div>'
   +'<div class="drum-status" id="drumStatus" role="status">'+status+'</div>'+live+seq
-  +'<p class="hint">4カウントのあと、光るパッドを叩きます。±45ms以内がOK。遅延補正 '+config.offset+'ms</p>'+(config.calibrated[config.output]?'':'<p class="warning">遅延補正が未計測（早い・遅いは目安）<button id="toCal">計測する</button></p>')+'</div>'+kit+'</section>'+(drumResult?drumResultHtml(drumResult):'');
+  +'<p class="hint">4カウントのあと、光るパッドを叩きます。±'+Math.min(45,Math.floor(120000/(drumBpm*steps.length)))+'ms以内がOK。遅延補正 '+config.offset+'ms</p>'+(config.calibrated[config.output]?'':'<p class="warning">遅延補正が未計測（早い・遅いは目安）<button id="toCal">計測する</button></p>')+'</div>'+kit+'</section>'+(drumResult?drumResultHtml(drumResult):'');
  click('editBeat',editBeat);
  if(!pattern.length && !running){
    root.querySelector('#beginDrum').disabled=true;
@@ -596,7 +621,7 @@ function drums(){
    root.querySelector('#drumStatus').textContent='選択したパッドに音がありません。「全部」に切り替えてください。';
  }
  click('toCal',()=>navigate('calibrate'));
- const onStep=(i,pads)=>{if(screen!=='drums')return;markStep(i);for(const p of pads)flashPad(p,'cue',Math.min(260,15000/drumBpm));};
+ const onStep=(i,pads)=>{if(screen!=='drums')return;markStep(i);for(const p of pads)flashPad(p,'cue',Math.min(260,120000/(drumBpm*C.stepsPerBar(selectedBeat()))));};
  function abortDrum(gen){if(gen!==drumPlayGen||screen!=='drums')return;stopAudio();drumLive=null;render();say('音声が停止したため、判定を中断しました。');}
  function startDemo(){
   stopAudio();drumLive=null;const gen=++drumPlayGen;demoRunning=true;render();showKit();
@@ -612,9 +637,9 @@ function drums(){
  click('beginDrum',()=>{
   if(drumSession){stopAudio();drumLive=null;render();return;}
   stopAudio();let gen=++drumPlayGen;drumResult=null;
-  const bpm=drumBpm,bars=drumBars,type=drumType,variant=selectedBeat(),offset=config.offset,tol=Math.min(110,Math.floor(15000/bpm));
+  const bpm=drumBpm,bars=drumBars,type=drumType,variant=selectedBeat(),offset=config.offset,tol=Math.min(110,Math.floor(120000/(bpm*C.stepsPerBar(variant))));
   const exp=C.expectedHits(bpm,bars,type,variant);
-  const session={start:null,hits:[],duration:bars*8*30000/bpm,exp,used:new Set(),tol};drumSession=session;drumLive={count:4,good:0,early:0,late:0,extra:0};render();showKit();
+  const session={start:null,hits:[],duration:bars*240000/bpm,exp,used:new Set(),tol};drumSession=session;drumLive={count:4,good:0,early:0,late:0,extra:0};render();showKit();
   const live=()=>gen===drumPlayGen&&screen==='drums'&&drumSession===session;
   audio.playPattern({bpm,bars,type,variant,countIn:4,...C.rhythmWindow(offset),onStart:t=>{if(live())session.start=t;},
     onCount:n=>{if(!live())return;drumLive.count=n;const s=root.querySelector('#drumStatus');if(s)s.innerHTML='<span class="count">'+n+'</span>';},

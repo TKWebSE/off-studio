@@ -67,9 +67,12 @@ export function bpmFromTaps(taps) {
 }
 // Pads to practise: 'all', or one or more of hh / sn / kick joined with '+' (e.g. 'hh+sn').
 export const DRUM_TYPES=['all','hh','sn','kick','hh+sn','hh+kick','sn+kick'];
-// One mask per eighth note. Bits 0, 1 and 2 represent hi-hat, snare and kick.
+// One mask per subdivision. Bits 0, 1 and 2 represent hi-hat, snare and kick.
 export function validGrid(grid) {
- return Array.isArray(grid) && grid.length===8 && Array.from(grid).every(n=>Number.isInteger(n)&&n>=0&&n<=7) && grid.some(Boolean);
+ return Array.isArray(grid) && [8,16].includes(grid.length) && Array.from(grid).every(n=>Number.isInteger(n)&&n>=0&&n<=7) && grid.some(Boolean);
+}
+export function stepsPerBar(variant) {
+ return validGrid(variant) ? variant.length : 8;
 }
 export function rhythmPattern(type='all',variant='8beat') {
  const parts=type==='all'?['hh','sn','kick']:String(type).split('+'),has=p=>parts.includes(p);
@@ -82,8 +85,8 @@ export function rhythmPattern(type='all',variant='8beat') {
  } return events;
 }
 export function expectedHits(bpm,bars=2,type='all',variant='8beat'){
- const stepMs=30000/bpm;
- return Array.from({length:bars},(_,b)=>rhythmPattern(type,variant).map(e=>({pad:e.pad,time:(b*8+e.step)*stepMs}))).flat().sort((a,b)=>a.time-b.time);
+ const steps=stepsPerBar(variant), stepMs=240000/(steps*bpm);
+ return Array.from({length:bars},(_,b)=>rhythmPattern(type,variant).map(e=>({pad:e.pad,time:(b*steps+e.step)*stepMs}))).flat().sort((a,b)=>a.time-b.time);
 }
 export function scoreHits(expected,hits,offset=0,tolerance=110){
  const used=new Set(), adjusted=hits.map((h,i)=>({...h,time:h.time-offset,i}));
