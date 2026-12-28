@@ -100,7 +100,10 @@ export function mergeRecords(previous,rows){const ids=new Set(previous.map(r=>r.
 export function validPending(old){return !!(old&&typeof old.id==='string'&&validDomain(old.domain)&&Number.isFinite(old.start)&&Number.isFinite(old.checkpoint)&&old.checkpoint>=old.start);}
 
 export function validDomain(v){return ['piano','guitar','sight','ear','drums'].includes(v)||typeof v==='string'&&/^metro\/(guitar|piano|drums)\/(クロマチック|スケール|コードチェンジ|曲練|コード|アルペジオ|8ビート|ハーフタイム)$/.test(v);}
-export function validRecord(r){return !!(r&&typeof r.id==='string'&&typeof r.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(r.date)&&validDomain(r.domain)&&Number.isFinite(r.ms)&&r.ms>=0&&((r.count===undefined&&r.correct===undefined)||(Number.isSafeInteger(r.count)&&r.count>=0&&Number.isSafeInteger(r.correct)&&r.correct>=0&&r.correct<=r.count)));}
+// A real calendar day in YYYY-MM-DD (rejects 2026-13-45 and 2026-02-30).
+export function validDate(v){return typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&(t=>Number.isFinite(t)&&new Date(t).toISOString().slice(0,10)===v)(Date.parse(v+'T00:00:00Z'));}
+// One stored row is at most one practice day: splitSession cuts sessions at 04:00 JST.
+export function validRecord(r){return !!(r&&typeof r.id==='string'&&r.id.length>0&&r.id.length<=128&&validDate(r.date)&&validDomain(r.domain)&&Number.isFinite(r.ms)&&r.ms>=0&&r.ms<=DAY&&((r.count===undefined&&r.correct===undefined)||(Number.isSafeInteger(r.count)&&r.count>=0&&Number.isSafeInteger(r.correct)&&r.correct>=0&&r.correct<=r.count)));}
 export function hitInWindow(time,duration,offset=0){return Number.isFinite(time)&&Number.isFinite(duration)&&Number.isFinite(offset)&&time-offset>=0&&time-offset<duration;}
 export function rhythmWindow(offset=0){return {leadMs:Math.max(170,100-offset),finishPaddingMs:120+Math.max(0,offset)};}
 
@@ -146,10 +149,10 @@ export function sightTarget(clef, position, accidental = 0) {
 }
 // Weak spots from saved answers within the last `days` practice days.
 export function analyze(records, now = Date.now(), days = 30) {
- const since = dayKey(now - (days - 1) * DAY);
+ const since = dayKey(now - (days - 1) * DAY), today = dayKey(now);
  const wrong = { sight: {}, ear: {} }, drums = { early: 0, late: 0, miss: 0, extras: 0, good: 0 }, metro = {};
  for (const r of records) {
-  if (r.date < since) continue;
+  if (r.date < since || r.date > today) continue;
   if ((r.domain === 'sight' || r.domain === 'ear') && r.count === 1 && r.correct === 0 && Number.isInteger(r.midi)) {
    const pc = mod(r.midi); wrong[r.domain][pc] = (wrong[r.domain][pc] || 0) + 1;
   }

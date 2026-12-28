@@ -46,3 +46,22 @@ test('accidentals shift the sight-reading answer',()=>{assert.equal(C.sightTarge
 test('analysis counts wrong notes, drum tendencies and best metronome tempo',()=>{const now=Date.parse('2026-12-24T12:00:00+09:00');const rows=[{date:'2026-12-24',domain:'sight',count:1,correct:0,midi:65},{date:'2026-12-23',domain:'sight',count:1,correct:0,midi:77},{date:'2026-12-24',domain:'sight',count:1,correct:1,midi:60},{date:'2026-12-24',domain:'drums',count:12,correct:8,good:8,early:3,late:1,miss:0,extras:2},{date:'2026-12-24',domain:'metro/guitar/クロマチック',bpmHistory:[{bpm:100},{bpm:120},{bpm:110}]},{date:'2025-01-01',domain:'sight',count:1,correct:0,midi:60}];const a=C.analyze(rows,now);assert.deepEqual(a.sight,[{pc:5,n:2}]);assert.equal(a.drums.early,3);assert.deepEqual(a.metro['metro/guitar/クロマチック'],{max:120,last:110});});
 test('live judging takes the nearest same-pad hit once',()=>{const exp=C.expectedHits(120,1,'all','8beat');const used=new Set();assert.equal(C.liveJudge(exp,used,'kick',10).status,'good');assert.equal(C.liveJudge(exp,used,'kick',20).status,'extra');assert.equal(C.liveJudge(exp,used,'sn',500-80).status,'early');assert.equal(C.liveJudge(exp,used,'hh',250+60,0).status,'late');assert.equal(C.liveJudge(exp,used,'crash',0).status,'extra');});
 test('drum pad combinations pick only those pads',()=>{const pads=t=>[...new Set(C.rhythmPattern(t).map(e=>e.pad))].sort().join(',');assert.equal(pads('all'),'hh,kick,sn');assert.equal(pads('hh+sn'),'hh,sn');assert.equal(pads('hh+kick'),'hh,kick');assert.equal(pads('sn+kick'),'kick,sn');assert.equal(pads('kick'),'kick');assert.equal(C.expectedHits(120,1,'sn+kick').length,4);});
+
+test('import rejects impossible dates, oversized times and empty IDs',()=>{
+ const base={id:'a',date:'2026-12-28',domain:'piano',ms:60000};
+ assert.equal(C.validRecord(base),true);
+ assert.equal(C.validRecord({...base,ms:C.DAY}),true);
+ for(const bad of [{date:'2026-13-45'},{date:'2026-02-30'},{ms:C.DAY+1},{ms:1e15},{id:''},{id:'x'.repeat(129)}])
+  assert.equal(C.validRecord({...base,...bad}),false,JSON.stringify(bad));
+ const r=C.importRecords([],[{...base,id:'big',ms:1e15},{...base,id:'ok'}]);
+ assert.equal(r.added,1);assert.equal(r.invalid,1);
+});
+test('every row the app writes still passes the stricter check',()=>{
+ const rows=C.splitSession(Date.parse('2026-12-30T22:00:00+09:00'),Date.parse('2027-01-02T05:30:00+09:00')).map((r,i)=>({...r,id:'s-'+i,domain:'metro/guitar/クロマチック'}));
+ assert.equal(rows.length,4);assert.ok(rows.every(C.validRecord));
+});
+test('analysis ignores answers dated after today',()=>{
+ const now=Date.parse('2026-12-28T12:00:00+09:00');
+ const a=C.analyze([{date:'2027-06-01',domain:'sight',count:1,correct:0,midi:61},{date:'2026-12-28',domain:'sight',count:1,correct:0,midi:62}],now);
+ assert.deepEqual(a.sight,[{pc:2,n:1}]);
+});
