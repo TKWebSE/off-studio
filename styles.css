@@ -452,3 +452,5 @@ button:where(:not(.pkey,.fret,.drum,.calpad,.pads button)):not(:disabled):active
   .beat-editor fieldset { margin-bottom: 6px; }
   .beat-editor .field { min-width: 0; }
 }
+
+.home-hero .eyebrow img { vertical-align: middle; border-radius: 9px; margin-right: 4px; }
