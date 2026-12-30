@@ -24,8 +24,8 @@ async function serve(root) {
   return { server, url: 'http://127.0.0.1:' + server.address().port };
 }
 const wait = ms => new Promise(ok => setTimeout(ok, ms));
-async function until(fn, label) {
-  for (let n = 0; n < 100; n++) {
+async function until(fn, label, attempts = 100) {
+  for (let n = 0; n < attempts; n++) {
     try { const result = await fn(); if (result) return result; } catch {}
     await wait(100);
   }
@@ -42,7 +42,7 @@ const chrome = spawn(process.env.CHROME_BIN || 'google-chrome', [
 ], { stdio: ['ignore', 'ignore', 'inherit'] });
 let socket;
 try {
-  const port = await until(async () => Number((await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]), 'Chrome startup');
+  const port = await until(async () => Number((await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]), 'Chrome startup', 450);
   const target = await until(async () => (await (await fetch('http://127.0.0.1:' + port + '/json/list')).json()).find(t => t.type === 'page'), 'Chrome page');
   socket = new WebSocket(target.webSocketDebuggerUrl);
   await new Promise((ok, fail) => { socket.addEventListener('open', ok, { once: true }); socket.addEventListener('error', fail, { once: true }); });
