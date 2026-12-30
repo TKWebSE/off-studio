@@ -453,7 +453,14 @@ button:where(:not(.pkey,.fret,.drum,.calpad,.pads button)):not(:disabled):active
   .beat-editor .field { min-width: 0; }
 }
 
-/* Gaussian proximity: scale only the glyph, not the button, to preserve hit testing. */
+/* The original nav span is a full-width block. Limit the visual transform
+   to the centred glyph and ensure its painted pixels cannot extend hit targets. */
+.nav button[data-nav] > span {
+  inline-size: max-content;
+  max-inline-size: 100%;
+  margin-inline: auto;
+  pointer-events: none;
+}
 @media (any-hover: hover) and (any-pointer: fine) and (prefers-reduced-motion: no-preference) {
   .nav button[data-nav] > span { scale: var(--near-scale, 1); transition: scale 100ms ease-out; }
 }

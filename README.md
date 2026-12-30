@@ -292,8 +292,8 @@ HTML/CSS/ネイティブES modules、Web Audio、localStorage、Service Worker�
 
 ## PCのナビゲーション近接フィードバック
 
-ホーム・メトロノーム・ふり返り・辞典の下部アイコンにのみガウス距離 `1 + 0.14 exp(-d²/(2×42²))` を適用しました。マウスに近いアイコンだけ最大14%拡大し、ボタンの大きさと押せる範囲は変わりません。タッチとOSのモーション軽減時は無効。練習パッド、鍵盤、指板、メトロノームの拍や記録には適用しません。
+ホーム・メトロノーム・ふり返り・辞典の下部アイコンにのみガウス距離 `1 + 0.14 exp(-d²/(2×42²))` を適用しました。マウスに近いアイコンだけ最大14%拡大し、グリフ自身の幅だけを中央で拡大し、グリフのポインターイベントを無効化しています。ボタンの大きさや隣との隙間を含む押せる範囲は変わりません。タッチとOSのモーション軽減時は無効。練習パッド、鍵盤、指板、メトロノームの拍や記録には適用しません。
 
 ![実際に動作するホーム下部ナビゲーション](docs/motion-proximity.jpg)
 
-`npm test` と `python tests/proximity_browser_check.py` で確認（Python Playwright + Chromium必要）。実機アプリは未検証。
+`npm test` と `python tests/proximity_browser_check.py` で確認（Python Playwright + Chromiumが必要）。境界の内外および隣のボタンとの隙間を elementFromPoint で実測し、拡大前後の当たり判定が同一であることを確認。実機アプリは未検証。
