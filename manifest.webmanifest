@@ -1,6 +1,7 @@
 {
   "name": "Off Studio",
   "short_name": "オフスタ",
+  "description": "自宅で楽器や譜面、ソルフェージュを練習できるオフスタ。",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
