@@ -46,40 +46,6 @@ jobs:
           assert r["size"] == len(data) and r["sha256"] == hashlib.sha256(data).hexdigest()
           print(json.dumps(r))
           PY
-      - name: Encrypt one trial for private verification
-        run: |
-          cat > "$RUNNER_TEMP/recipient.pem" <<'EOF'
-          -----BEGIN CERTIFICATE-----
-          MIIEETCCAnmgAwIBAgIUGMS2x+8x9zp7iR15qt9BNFGPZh4wDQYJKoZIhvcNAQEL
-          BQAwGDEWMBQGA1UEAwwNVHJpYWxUcmFuc2ZlcjAeFw0yNjEyMzEwMzMxNTFaFw0y
-          NzAxMDIwMzMxNTFaMBgxFjAUBgNVBAMMDVRyaWFsVHJhbnNmZXIwggGiMA0GCSqG
-          SIb3DQEBAQUAA4IBjwAwggGKAoIBgQDb/Z4jXugK3z1H3cgAVuHnUPnnhB2YiCof
-          8o2dAaQqzbJFPRmlfLBOOlFz+JrElGsb0eUZg1NnanaOjOqmVunD4golqe9VWJR0
-          xcxjFJpRZujp3FkiTrGjujv0SLxFsV/Hrssbd1pywO9ligr8p6Tz9vda/gBCcs20
-          16wZrRA7XHVisxE+JaV+00ZAx+4Kgp2GJBlOORPrrIQIFOwIFj5PjF6xN9o0EVLd
-          YuKMxAKuVEJSbL+pxDqPGgt9bZmcnsia/D7ysP8FvXeurl747/2xFBMD4I6Akcbh
-          YgylRlvTvZbP/5F45XGdAQUCzmlp1MlO0Cj9ZxYQw1INc/P+qNOo0W3dBSzjVrRt
-          D2FRl0wZkM7Rdu/790PjysxitD+f1ODv5zowDOOfUQvYnlXHmGtB73IVxtHtvVsx
-          OmpdomxeugjdX10JM1rts9fA6RJgRCnz78IvWzO8PZumapCtpIVVal2IBx2itDpr
-          lN+VOrXIPhpy+gb1CGVy5sObCBy1kWkCAwEAAaNTMFEwHQYDVR0OBBYEFOm/CkdS
-          nmuAyjlgwFyihmF3FmGTMB8GA1UdIwQYMBaAFOm/CkdSnmuAyjlgwFyihmF3FmGT
-          MA8GA1UdEwEB/wQFMAMBAf8wDQYJKoZIhvcNAQELBQADggGBAIf9WntmQ5pwyEct
-          Ke/+cJLGBBJe7fjzaZwLVICGROcrd4JoF5fuJaVrrA+Mz+jR3IRqV1mlJtVnggP6
-          JH7OV1gGZ4XsV1ygs+JgG29uKyAQz9z4tqLiM0RK27UTMY4WUJH6AkAyT6YjiLqr
-          IIIipuE7By7++Q20si+fwFRo2uvA5FxTzl6O+0B6OMR8VwzsMytex8y+zt8mssyL
-          ENr7LnhNIgukqX2H8+UuFSu49k9iwlMdZf2T/zB0lmCWEYBETmI+eDdeztrf0l3d
-          CbcOtIh1MynDzwyr4oiPY7I1+VpBcKAyphNp2J2jGevXv9wFW0UGA8EcIBbhKuB4
-          2kwmGntDSBTgTr5rnckeVdqauQtBede4WlEuOESxi5UC/KttkWKHz8Twf/kNEzn3
-          KIZtX9I7IiYeFW5YKm7PrwdXvqF/1XLt+unGMBkYHd4eCeRlzhiDHfUfHPeCN74B
-          4ZiniGvb85rb+Qgz6wgm5o+CId0RETnqB9cuuelhc7dJJb6rOg==
-          -----END CERTIFICATE-----
-          EOF
-          openssl cms -encrypt -binary -aes256 -in OffStudio-0.2.3-trial.apk -outform DER -out trial.cms "$RUNNER_TEMP/recipient.pem"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: sealed-trial
-          path: trial.cms
-          retention-days: 1
       - name: Test on disposable Android 15 emulator
         timeout-minutes: 10
         run: |
