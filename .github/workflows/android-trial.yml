@@ -1,0 +1,92 @@
+name: OffStudio trial
+on:
+  pull_request:
+    paths: ['android-trial/**', '.github/workflows/android-trial.yml', '*.js', '*.html', '*.css', 'assets/**', 'src/**', 'capacitor.config.json', 'package*.json']
+permissions:
+  contents: read
+jobs:
+  trial:
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: |
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"
+      - run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          npm ci --ignore-scripts
+          node --check src/app.js
+          node --check sw.js
+          npm test
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          bash android-trial/build-trial.sh
+          # Synthetic negative control only. Never a production pin or approval.
+          echo '{"trialPackage":"io.github.tkwebse.offstudio.trial","releasePackage":"io.github.tkwebse.offstudio","releaseCertificate":"0000000000000000000000000000000000000000000000000000000000000000"}' > "$RUNNER_TEMP/test-identity.json"
+      - uses: TKWebSE/DeployDock@80aa01557404ed36aa1b9f9cdba100a32f72efd3
+        with:
+          apk: OffStudio-0.2.3-trial.apk
+          channel: trial
+          variant: trialDebug
+          identity: ${{ runner.temp }}/test-identity.json
+          output: ${{ runner.temp }}/trial-evidence.json
+      - name: Validate trial record
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib
+          r = json.loads((pathlib.Path(os.environ["RUNNER_TEMP"]) / 'trial-evidence.json').read_bytes())
+          data = pathlib.Path("OffStudio-0.2.3-trial.apk").read_bytes()
+          assert r["commit"] == os.environ["GITHUB_SHA"]
+          assert r["channel"] == "trial" and r["debuggable"] is True
+          assert r["versionCode"] == 1 and r["versionName"] == "0.2.3-trial"
+          assert r["size"] == len(data) and r["sha256"] == hashlib.sha256(data).hexdigest()
+          print(json.dumps(r))
+          PY
+      - name: Test on disposable Android 15 emulator
+        timeout-minutes: 10
+        run: |
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          runner=()
+          if ! test -w /dev/kvm; then runner=(sudo -n runuser -u "$USER" -g "$(stat -c %G /dev/kvm)" -- env "ANDROID_HOME=$ANDROID_HOME" "ANDROID_SDK_ROOT=$ANDROID_HOME" "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" "HOME=$HOME" "PATH=$PATH"); fi
+          image="system-images;android-35;default;x86_64"
+          sdkmanager --list > "$RUNNER_TEMP/images"
+          if ! grep -Fq "$image" "$RUNNER_TEMP/images"; then image="system-images;android-35;google_apis;x86_64"; fi
+          sdkmanager "emulator" "$image"
+          echo no | avdmanager create avd -d pixel_4 -n trial -k "$image"
+          test -f "$ANDROID_AVD_HOME/trial.ini"
+          "${runner[@]}" "$ANDROID_HOME/emulator/emulator" -avd trial -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect > /tmp/avd.log 2>&1 &
+          pid=$!
+          trap 'tail -60 /tmp/avd.log' ERR
+          adb start-server
+          for attempt in {1..60}; do
+            kill -0 "$pid"
+            if adb get-state 2>/dev/null | grep -q device; then break; fi
+            sleep 2
+          done
+          timeout 30 adb wait-for-device
+          until [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; do sleep 3; done
+          adb shell input keyevent 82
+          adb shell wm size 720x1520
+          adb shell wm density 280
+          sleep 25
+          adb shell settings put system accelerometer_rotation 0
+          adb install OffStudio-0.2.3-trial.apk
+          adb shell am start -W -n io.github.tkwebse.offstudio.trial/.MainActivity
+          python3 android-trial/trial-smoke.py || { adb logcat -d -s chromium:E AndroidRuntime:E | tail -30; exit 1; }
+          adb emu kill
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always() && hashFiles('home.png') != ''
+        with:
+          name: trial-screens
+          path: |
+            home.png
+            dictionary.png
+            picker.png
+            changed.png
+            settings.png
+          retention-days: 1
