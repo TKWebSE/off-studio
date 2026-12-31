@@ -24,7 +24,7 @@ def find(label, shot):
         if not xml.startswith(b"<?xml"):
             continue
         root = ET.fromstring(xml)
-        print("UI", [n.get("text", "")[:24] for n in root.iter("node") if n.get("text")][:24])
+        print("UI", [n.get("text", "")[:24] for n in root.iter("node") if n.get("text")][:40])
         # The stock launcher can stall during first boot on a busy CI host.
         # Only dismiss the two stock launcher dialogs, never an app ANR.
         if any(n.get("text") in ("Pixel Launcher isn't responding", "Quickstep isn't responding") for n in root.iter("node")):
@@ -33,7 +33,9 @@ def find(label, shot):
             continue
         for node in root.iter("node"):
             values = [node.get(k, "").strip() for k in ("text", "content-desc")]
-            if label in values or (label == "辞典" and any(v.endswith(label) for v in values)):
+            if (label in values or any(v.startswith(label + ", ") for v in values)
+                    or (label == "辞典" and any(v.endswith(label) for v in values))
+                    or (label == "構成音：レ" and any(v.startswith(label) for v in values))):
                 bounds = list(map(int, re.findall(r"\d+", node.get("bounds"))))
                 if (bounds[2] > bounds[0] and bounds[3] > bounds[1]):
                     return bounds
@@ -49,7 +51,7 @@ time.sleep(10)
 tap(find("辞典", "home.png"))
 tap(find("C", "dictionary.png"))
 tap(find("D", "picker.png"))
-find("D", "changed.png")
+find("構成音：レ", "changed.png")
 find("▶ コードを聴く", "changed.png")
 adb("shell", "input", "keyevent", "4")
 tap(find("設定", "home.png"))

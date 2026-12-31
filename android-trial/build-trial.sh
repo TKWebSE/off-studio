@@ -14,6 +14,7 @@ import fs from 'node:fs';
 const path = 'capacitor.config.json';
 const config = JSON.parse(fs.readFileSync(path));
 if (config.appId !== 'io.github.tkwebse.offstudio' || config.server) throw Error('Review config');
+config.android.adjustMarginsForEdgeToEdge = 'disable';
 config.appId += '.trial';
 config.appName += ' 試用版';
 fs.writeFileSync(path, JSON.stringify(config));
@@ -34,6 +35,13 @@ public class MainActivity extends BridgeActivity {
         // Keys and pads are held for as long as a note should sound, so a long press must not
         // vibrate or start text selection. Touch events still reach the page.
         WebView web = getBridge().getWebView();
+        android.view.View content = findViewById(android.R.id.content);
+        content.setOnApplyWindowInsetsListener((view, insets) -> {
+            view.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
+                    insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
+            return insets;
+        });
+        content.requestApplyInsets();
         web.setHapticFeedbackEnabled(false);
         web.setLongClickable(false);
         web.setOnLongClickListener(v -> true);
