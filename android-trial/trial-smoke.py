@@ -33,6 +33,8 @@ def find(label, shot):
             continue
         for node in root.iter("node"):
             values = [node.get(k, "").strip() for k in ("text", "content-desc")]
+            if label == "ルート" and node.get("clickable") != "true":
+                continue
             if (label in values or any(v.startswith(label + ", ") for v in values)
                     or (label == "辞典" and any(v.endswith(label) for v in values))
                     or (label == "構成音：レ" and any(v.startswith(label) for v in values))):
@@ -49,7 +51,8 @@ def tap(bounds):
 
 time.sleep(10)
 tap(find("辞典", "home.png"))
-tap(find("C", "dictionary.png"))
+find("構成音：ド・ミ・ソ", "dictionary.png")
+tap(find("ルート", "dictionary.png"))
 tap(find("D", "picker.png"))
 find("構成音：レ", "changed.png")
 find("▶ コードを聴く", "changed.png")
