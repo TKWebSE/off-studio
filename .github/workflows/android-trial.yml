@@ -19,6 +19,8 @@ jobs:
       - run: |
           sdkmanager "platforms;android-35" "build-tools;35.0.0"
           npm ci --ignore-scripts
+          node --check src/app.js
+          node --check sw.js
           npm test
           export JAVA_HOME="$JAVA_HOME_21_X64"
           export PATH="$JAVA_HOME/bin:$PATH"

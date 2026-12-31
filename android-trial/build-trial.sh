@@ -58,7 +58,12 @@ keytool -genkeypair -keystore "$TRIAL_STORE" -storepass:env TRIAL_PASS -alias tr
   -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 3650
 cat >> app/build.gradle <<'GRADLE'
 
+// Avoid v1 JAR metadata warnings. Require full APK signatures.
+android.defaultConfig.minSdk = 26
 android.signingConfigs.debug {
+    enableV1Signing = false
+    enableV2Signing = true
+    enableV3Signing = true
     storeFile file(System.getenv("TRIAL_STORE"))
     storePassword System.getenv("TRIAL_PASS")
     keyAlias 'trial'
@@ -69,7 +74,8 @@ bash gradlew assembleDebug --no-daemon
 )
 apk=OffStudio-0.2.3-trial.apk
 cp "$work/src/android/app/build/outputs/apk/debug/app-debug.apk" "$apk"
-apksigner verify --verbose --print-certs "$apk"
+apksigner verify --verbose --print-certs -Werr "$apk" | tee "$work/signature"
+for v in 2 3; do grep -E "^Verified using v$v scheme .*: true$" "$work/signature"; done
 aapt2 dump badging "$apk" > "$work/info"
 grep "^package: name='io.github.tkwebse.offstudio.trial' versionCode='1' versionName='0.2.3-trial'" "$work/info"
 grep '^application-debuggable' "$work/info"
