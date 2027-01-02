@@ -17,7 +17,7 @@ if($Mode -eq 'OldTransfer'){
   if($Mode -eq 'NewTransfer'){$url+='pc-transfer.html'}
   # The explicit transfer mode is the only path allowed to initialize a profile.
   if($Mode -eq 'App' -and -not (Test-Path -LiteralPath $profile -PathType Container)){throw 'Create and verify the new profile with -Mode NewTransfer first.'}
-  $browserArgs=@('--app='+$url,('--user-data-dir="'+$profile+'"'),'--no-first-run','--disable-sync','--disable-background-mode')
+  $browserArgs=@(('--app='+$url),('--user-data-dir="'+$profile+'"'),'--no-first-run','--disable-sync','--disable-background-mode')
 }
 if(-not (Test-Path -LiteralPath $browser -PathType Leaf)){throw 'Required browser executable not found.'}
 if($Check){[pscustomobject]@{Mode=$Mode;Origin=$origin;Browser=$browser;Arguments=$browserArgs;Repository=$repo};return}
