@@ -1,0 +1,36 @@
+name: PC transfer checks
+on:
+  pull_request:
+    paths:
+      - 'pc-transfer.html'
+      - 'src/pc-transfer*.js'
+      - 'scripts/OffStudio-PC.ps1'
+      - 'tests/pc-transfer.test.js'
+      - '.github/workflows/pc-transfer-check.yml'
+permissions:
+  contents: read
+jobs:
+  checks:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
+      - if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $tokens=$null; $errors=$null
+          [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path scripts/OffStudio-PC.ps1).Path,[ref]$tokens,[ref]$errors) > $null
+          if($errors.Count){$errors|Format-List;throw 'PowerShell syntax invalid'}
+          $env:LOCALAPPDATA=Join-Path $env:RUNNER_TEMP 'OffStudio-Transfer-Check'
+          $plan=& scripts/OffStudio-PC.ps1 -Mode NewTransfer -Check
+          if($plan.Origin -ne 'http://127.0.0.1:5183/' -or $plan.Arguments -notcontains '--app=http://127.0.0.1:5183/pc-transfer.html'){throw 'Invalid app launch plan'}
+          if(Test-Path -LiteralPath $env:LOCALAPPDATA){throw 'Dry-run created a profile'}
+          $refused=$false
+          try{& scripts/OffStudio-PC.ps1 -Mode App -Check}catch{$refused=$true}
+          if(-not $refused){throw 'App mode should refuse absent profile'}
